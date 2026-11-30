@@ -286,7 +286,7 @@ upstreams:
 - group: gemini-skills
   repo: https://github.com/google-gemini/gemini-skills
   track: main
-  commit: 6fee1bec62d6a0ca92c1d0e34d62ff11f70c498a
+  commit: c4d0c62c1240e08a90546186bf320600ab6a039a
   subdir: ''
   mode: mirror
   license: Apache-2.0
