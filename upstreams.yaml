@@ -41,7 +41,7 @@ upstreams:
 - group: awesome-copilot
   repo: https://github.com/github/awesome-copilot
   track: main
-  commit: 143a3d976b3c1603cc8932984d5e1f28501cb5fc
+  commit: d0b0d1e85690d5b8d488a3e529df88eaf7e3cfd2
   subdir: ''
   mode: mirror
   license: MIT
