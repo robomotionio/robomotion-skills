@@ -135,7 +135,7 @@ upstreams:
 - group: caveman-skills
   repo: https://github.com/JuliusBrussee/caveman
   track: main
-  commit: 17b5bff98e86db45c17cb4dfbe5ea79a177c433f
+  commit: b89752f6bca5a26bfde8b019813554241800ca99
   subdir: ''
   mode: mirror
   license: Apache-2.0
