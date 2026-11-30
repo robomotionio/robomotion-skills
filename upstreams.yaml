@@ -301,7 +301,7 @@ upstreams:
 - group: google-agents-cli
   repo: https://github.com/google/agents-cli
   track: main
-  commit: 2c3945901e8e5cc933fa94fa44d1d4aaf644b596
+  commit: 2fa159a803aceec3b4df808901e53a08a6f1fb2a
   subdir: ''
   mode: mirror
   license: Apache-2.0
