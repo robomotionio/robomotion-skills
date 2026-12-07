@@ -419,7 +419,7 @@ upstreams:
 - group: lark-skills
   repo: https://github.com/larksuite/cli
   track: main
-  commit: 7beffb086d7fa3c5b843d8affa7c089f49cfc65e
+  commit: c5fbf1a52df77d5cb9cac2b1501770b2fb9af7d2
   subdir: ''
   mode: mirror
   license: MIT
