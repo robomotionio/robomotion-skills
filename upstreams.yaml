@@ -577,7 +577,7 @@ upstreams:
 - group: shadcn-skills
   repo: https://github.com/shadcn-ui/ui
   track: main
-  commit: 295a1f114a138f23b5dfee0e0c6812394dfeb90c
+  commit: c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7
   subdir: ''
   mode: mirror
   license: MIT
