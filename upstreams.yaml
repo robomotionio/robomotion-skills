@@ -470,7 +470,7 @@ upstreams:
 - group: mattpocock-skills
   repo: https://github.com/mattpocock/skills
   track: main
-  commit: 984a2c023c9fb42bb6ea40c70a652284a109dc05
+  commit: adadb05629fd2a12717e1db6b4aa698116b6c3c9
   subdir: ''
   mode: mirror
   license: MIT
