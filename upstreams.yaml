@@ -548,7 +548,7 @@ upstreams:
 - group: prisma-skills
   repo: https://github.com/prisma/skills
   track: main
-  commit: 1123817e60d15ca0f3af91878923241dee7e3b09
+  commit: b4bebffd0d0c3499c3d342f69380886a28e28880
   subdir: ''
   mode: mirror
   license: MIT
