@@ -3,7 +3,8 @@ name: google-agents-cli-scaffold
 description: >
   This skill should be used when the user wants to "create an agent project",
   "start a new ADK project", "build me a new agent", "add CI/CD to my project",
-  "add deployment", "enhance my project", or "upgrade my project".
+  "add deployment", "enhance my project", "upgrade my project", or
+  "migrate my Claude Agent SDK agent to GCP".
   Part of the agents-cli skills suite.
   Covers `agents-cli scaffold create`, `scaffold enhance`, and `scaffold upgrade` commands,
   template options, deployment targets, and the prototype-first workflow.
@@ -12,7 +13,7 @@ description: >
 metadata:
   author: Google
   license: Apache-2.0
-  version: 1.8.0
+  version: 1.16.0
   requires:
     bins:
       - agents-cli
@@ -39,8 +40,8 @@ Use the `agents-cli` CLI to create new agent projects or enhance existing ones w
 
 | Choice | CLI flag |
 |--------|----------|
-| Retrieval/RAG, sandboxed execution, cross-session memory, OAuth consent, guardrails, scheduled runs | **No flag** — these come from clone-and-study recipes. **ADK Python:** see the topic index in `/google-agents-cli-adk-code` → `references/samples.md`; on other frameworks, see the sample index the framework template ships |
-| A2A protocol | built into the scaffolded app — scaffold normally (**ADK Python:** `--agent adk`, the default; **ADK Go:** `--agent adk_go`) |
+| Retrieval/RAG, sandboxed execution, cross-session memory, OAuth consent, guardrails, scheduled runs | **No flag** — these come from clone-and-study recipes. **ADK Python:** see the topic index in `/google-agents-cli-adk-code` → `references/recipes.md`; on other frameworks, see the agent catalog the framework template ships |
+| A2A protocol | built into the scaffolded app — scaffold normally (**ADK Python:** `--agent adk_python`, the default; **ADK Go:** `--agent adk_go`) |
 | Prototype (no deployment) | `--prototype` |
 | Deployment target | `--deployment-target <agent_runtime\|cloud_run\|gke>` |
 | CI/CD runner | `--cicd-runner <github_actions\|google_cloud_build>` |
@@ -48,11 +49,11 @@ Use the `agents-cli` CLI to create new agent projects or enhance existing ones w
 
 ### Product name mapping
 
-Older names → CLI values (`vertexai` SDK package name unchanged):
+Current names (and older names users may say) → CLI values (`vertexai` SDK package name unchanged):
 
-- Agent Engine / Vertex AI Agent Engine → `--deployment-target agent_runtime`
-- Agent Engine sessions / Agent Platform Sessions → `--session-type agent_platform_sessions`
-- Vertex AI Search / Vertex AI Vector Search / RAG → clone-and-study recipe, not a flag
+- Agent Runtime in Gemini platform (Agent Engine / Vertex AI Agent Engine / Agent Runtime) → `--deployment-target agent_runtime`
+- Sessions in Gemini platform (Agent Engine sessions / Agent Platform Sessions) → `--session-type agent_platform_sessions`
+- Search / Vector Search in Gemini platform (Vertex AI Search / Vertex AI Vector Search) / RAG → clone-and-study recipe, not a flag
 
 > **Removed flags.** `--datastore`, the `agentic_rag` template, and `agents-cli infra datastore` /
 > `agents-cli data-ingestion` no longer exist. If you reach for one, you want a recipe instead.
@@ -74,7 +75,7 @@ agents-cli scaffold create <project-name> \
 **Constraints:**
 - Project name must be **26 characters or less**, lowercase letters, numbers, and hyphens only.
 - Do NOT `mkdir` the project directory before running `create` — the CLI creates it automatically. If you mkdir first, `create` will fail or behave unexpectedly.
-- Auto-detect the guidance filename based on the IDE you are running in and pass `--agent-guidance-filename` accordingly (`GEMINI.md` for Antigravity CLI, `CLAUDE.md` for Claude Code, `AGENTS.md` for OpenAI Codex/other).
+- Pass `--agent-guidance-filename` for your IDE: `GEMINI.md` for Antigravity CLI, `CLAUDE.md` for Claude Code, `AGENTS.md` otherwise.
 - When enhancing an existing project, check where the agent code lives. If it's not in `app/`, pass `--agent-directory <dir>` (e.g. `--agent-directory agent`). Getting this wrong causes enhance to miss or misplace files.
 
 ### Reference Files
@@ -92,6 +93,16 @@ agents-cli scaffold enhance . --cicd-runner <runner>
 
 Run this from inside the project directory (or pass the path instead of `.`).
 
+**Migrating an existing non-ADK agent (e.g. Claude Agent SDK):** pass the framework template positionally so `enhance` overlays it while backing up replaced user files into `.agents-cli-original/`:
+
+```bash
+agents-cli scaffold enhance google/agents-cli-extensions/core/claude/template \
+  --deployment-target <agent_runtime|cloud_run> \
+  --session-type <agent_platform_sessions|cloud_sql|in_memory>
+```
+
+Immediately after `enhance` finishes, read the template's bundled skill and migration playbook in the project (`.agents/skills/agents-cli-claude/SKILL.md` and `.agents/skills/agents-cli-claude/references/migrate-claude-agent.md`) and follow every phase in order.
+
 ### Upgrade a Project
 
 Upgrade an existing project to a newer agents-cli version, intelligently applying updates while preserving your customizations:
@@ -105,7 +116,7 @@ agents-cli scaffold upgrade --force        # Overwrite scaffolding files when sm
 agents-cli scaffold upgrade --force --dry-run  # List what --force would overwrite
 ```
 
-`--force` is a fallback for when smart-merge fails. It overwrites scaffolding files with the new template and keeps agent code, config files, `README.md`, the agent guidance file and eval datasets and config. It never removes dependencies or files the new template dropped (for example, a removed CI workflow), so remove unused ones by hand. Afterwards, check your imports and run your tests. Use `--dry-run` first to see which files change.
+`--force` is a fallback for when smart-merge fails. Smart-merge also stops when the agents-cli version that created the project is not on PyPI, because it needs that version's template; use `--force` then too. It overwrites scaffolding files with the new template and keeps agent code, config files, `README.md`, the agent guidance file and eval datasets and config. It never removes dependencies or files the new template dropped (for example, a removed CI workflow), so remove unused ones by hand. Afterwards, check your imports and run your tests. Use `--dry-run` first to see which files change.
 
 ### Execution Modes
 
@@ -129,20 +140,21 @@ agents-cli scaffold enhance . --cicd-runner github_actions
 
 | Template | Language | Deployment | Description |
 |----------|----------|------------|-------------|
-| `adk` | Python | Agent Runtime, Cloud Run, GKE | Standard ADK agent (default); A2A protocol built in |
+| `adk_python` | Python | Agent Runtime, Cloud Run, GKE | Standard ADK agent (default); A2A protocol built in |
 | `adk_go` | Go | Agent Runtime, Cloud Run, GKE | Standard ADK Go agent; A2A protocol built in |
 
-> **`adk` and `adk_go` are the only built-in templates.** `adk` is the default, so a Go project
-> needs `--agent adk_go` explicitly.
-> Other frameworks ship as template repos you scaffold
-> from directly: `--agent google/agents-cli/extensions/langchain/template@v1.8.0`, with nothing installed. The first-party LangChain
-> template is `extensions/langchain/template/` in the agents-cli repo; see
+> **`adk_python` and `adk_go` are the only built-in templates.** `adk_python` is the default, so a Go project
+> needs `--agent adk_go`. `adk` is an alias for `adk_python`.
+> Other frameworks and third-party templates ship as template repos you scaffold
+> from directly: `--agent google/agents-cli-extensions/core/langchain/template`, with nothing installed. First-party
+> templates live in the `google/agents-cli-extensions` repo under `core/` (`core/langchain/template`,
+> `core/claude/template`); the old copies in `google/agents-cli/extensions/` are deprecated. See
 > `/google-agents-cli-workflow` → `references/extension.md` to publish your own. Capabilities
 > beyond the template — retrieval, sandboxed execution, memory, OAuth, guardrails — are
 > clone-and-study recipes, not templates. **ADK Python:** see the topic index in
-> `/google-agents-cli-adk-code` → `references/samples.md`.
+> `/google-agents-cli-adk-code` → `references/recipes.md`.
 
-> **Live and voice agents:** no template. Scaffold `adk`, then follow the conversion checklist
+> **Live and voice agents:** no template. Scaffold `adk_python`, then follow the conversion checklist
 > in `/google-agents-cli-adk-code` (`references/adk-python-live.md`, "Converting a scaffolded
 > project to Live"). The model swap is one of five edits.
 
@@ -152,8 +164,8 @@ agents-cli scaffold enhance . --cicd-runner github_actions
 
 | Target | Description |
 |--------|-------------|
-| `agent_runtime` | Managed by Google (Vertex AI Agent Runtime). Container-based — Agent Engine builds the project Dockerfile. Sessions handled automatically. |
-| `cloud_run` | Container-based deployment. More control; you build and deploy the Dockerfile. |
+| `agent_runtime` | Managed by Google (Agent Runtime). Container-based — Agent Runtime builds the project Dockerfile. Sessions handled automatically. |
+| `cloud_run` | Container-based deployment. More control; `agents-cli deploy` builds the project Dockerfile with Cloud Build (a source deploy), or deploys a prebuilt image with `--image`. |
 | `gke` | Container-based on GKE Autopilot. Full Kubernetes control. |
 | `none` | No deployment scaffolding. Code only (still includes a Dockerfile). |
 
@@ -163,7 +175,7 @@ Start with `--prototype` to skip CI/CD and Terraform. Focus on getting the agent
 
 ```bash
 # Step 1: Create a prototype
-agents-cli scaffold create my-agent --agent adk --prototype
+agents-cli scaffold create my-agent --agent adk_python --prototype
 
 # Step 2: Iterate on the agent code...
 
@@ -173,7 +185,7 @@ agents-cli scaffold enhance . --deployment-target agent_runtime
 
 ### Agent Runtime and session_type
 
-When using `agent_runtime` as the deployment target, Agent Runtime manages sessions internally. If your code sets a `session_type`, clear it — Agent Runtime overrides it.
+For built-in **ADK** templates (`adk_python`, `adk_go`), `agent_runtime` manages sessions internally — omit `--session-type` (if your ADK code sets a `session_type`, clear it). Extension templates that manage their own session store (such as `google/agents-cli-extensions/core/claude/template`) **do** accept `--session-type` (`agent_platform_sessions`, `cloud_sql`, or `in_memory`) on `agent_runtime`.
 
 ---
 
@@ -184,7 +196,7 @@ After scaffolding, immediately load `/google-agents-cli-workflow` — it contain
 What you edit differs by language; `/google-agents-cli-adk-code` has the annotated tree for each,
 in `references/adk-python.md` and `references/adk-go.md`.
 
-- **ADK Python (`--agent adk`)** — customize `app/agent.py` and `app/tools.py`.
+- **ADK Python (`--agent adk_python`)** — customize `app/agent.py` and `app/tools.py`.
 - **ADK Go (`--agent adk_go`)** — customize `app/agent.go`.
 
 `.env` is yours. Preserve everything else the template generated — it wires up serving, sessions
@@ -204,7 +216,7 @@ When you need specific files (Terraform, CI/CD workflows, Dockerfile) but don't 
 
 ```bash
 agents-cli scaffold create ref-project --output-dir /tmp \
-  --agent adk \
+  --agent adk_python \
   --deployment-target cloud_run
 ```
 
@@ -224,30 +236,20 @@ This is useful for:
 - **NEVER `mkdir` before `create`** — the CLI creates the directory; pre-creating it causes enhance mode instead of create mode
 - **NEVER create a Git repo or push to remote without asking** — confirm repo name, public vs private, and whether the user wants it created at all
 - **Always ask before choosing CI/CD runner** — present GitHub Actions and Cloud Build as options, don't default silently
-- **Agent Runtime clears session_type** — if deploying to `agent_runtime`, remove any `session_type` setting from your code
+- **Agent Runtime clears session_type on ADK templates** — omit `--session-type` on `agent_runtime` for ADK agents (opt-in extension templates such as the Claude template do accept `--session-type` on `agent_runtime`)
 - **Start with `--prototype`** for quick iteration — add deployment later with `enhance`
 - **Project names** must be ≤26 characters, lowercase, letters/numbers/hyphens only
-- **NEVER write A2A code from scratch** — A2A is built into the scaffolded app (the `adk` and `adk_go` templates and framework templates alike); each language's A2A surface (import paths, `AgentCard` schema etc.) is non-trivial and changes across versions. Scaffold normally; never hand-write the A2A surface. (The only sanctioned A2A hand-edit is *removing* the generated wiring for a **Live** agent, which can't be served over A2A — see `/google-agents-cli-adk-code`, `references/adk-python-live.md`.)
+- **NEVER write A2A code from scratch** — A2A is built into the scaffolded app (the `adk_python` and `adk_go` templates and framework templates alike); each language's A2A surface (import paths, `AgentCard` schema etc.) is non-trivial and changes across versions. Scaffold normally; never hand-write the A2A surface. (The only sanctioned A2A hand-edit is *removing* the generated wiring for a **Live** agent, which can't be served over A2A — see `/google-agents-cli-adk-code`, `references/adk-python-live.md`.)
 
 ---
 
 # Examples
 
-Using scaffold as reference:
-User says: "I need a Dockerfile for my non-standard project"
-Actions:
-1. Create temp project: `agents-cli scaffold create ref --output-dir /tmp --agent adk --deployment-target cloud_run`
-2. Copy relevant files (Dockerfile, etc.) from /tmp/ref
-3. Delete temp project
-Result: Infrastructure files adapted to the actual project
-
----
-
 A2A project:
 User says: "Build me a Python agent that exposes A2A and deploys to Cloud Run"
 Actions:
 1. Follow the standard flow (understand requirements, choose architecture, scaffold)
-2. `agents-cli scaffold create my-a2a-agent --agent adk --deployment-target cloud_run --prototype`
+2. `agents-cli scaffold create my-a2a-agent --agent adk_python --deployment-target cloud_run --prototype`
 Result: Valid A2A imports and Dockerfile — no manual A2A code written.
 
 ---
