@@ -485,7 +485,7 @@ upstreams:
 - group: neon-skills
   repo: https://github.com/neondatabase/agent-skills
   track: main
-  commit: 9e4a5705922fddb540c396111a7979e0dca79cc2
+  commit: d3601d9e1f9398b96a1ee25047bafba5f04199eb
   subdir: ''
   mode: mirror
   license: Apache-2.0
