@@ -7,6 +7,7 @@ Procedural patterns agents must SHOW as working code, not describe as rules.
 ```bash
 #!/bin/bash
 # Load CSV from S3. Tolerates bad rows, diagnoses failures via Data API.
+export AWS_SDK_UA_APP_ID="aws#skill#redshift-guide#1.0"
 WORKGROUP="<workgroup_name, string, no quotes>"
 DB="<database, string, no quotes>"
 TABLE="<schema.table, identifier, no quotes>"
@@ -53,11 +54,13 @@ echo "COPY succeeded: $STMT_ID"
 - `MAXERROR 100` fails the load once errors reach 100.
 - `sys_load_error_detail` for diagnostics (all deployment types).
 - `IAM_ROLE` is the **namespace role** (attached to the namespace), not the caller.
+- On Express, `COPY` runs only with `IAM_ROLE 'SESSION'`. → `references/redshift-express.md`
 
 ## Recipe: Data API poll loop (Python)
 
 ```python
 import time, boto3
+from botocore.config import Config
 
 # WaitTimeSeconds (1-30) = long polling: the call returns as soon as the statement
 # finishes instead of returning immediately and forcing you to poll. Prefer it —
@@ -72,7 +75,7 @@ def execute_and_wait(sql, workgroup, database="dev", timeout_s=300):
     # taken from user input is a SQL-injection vector. Allowlist identifiers.
     # Region comes from the environment (AWS_REGION / AWS_DEFAULT_REGION) or your
     # profile — set it there rather than pinning one here.
-    client = boto3.client("redshift-data")
+    client = boto3.client("redshift-data", config=Config(user_agent_appid="aws#skill#redshift-guide#1.0"))
     # One call submits AND waits up to WAIT seconds for completion.
     desc = client.execute_statement(
         WorkgroupName=workgroup, Database=database, Sql=sql, WaitTimeSeconds=WAIT
@@ -120,6 +123,8 @@ def wait_for_result(client, stmt_id, timeout_s=300):
 - Target: **Serverless** = `WorkgroupName`, **Provisioned** = `ClusterIdentifier`; plus `Database` either way. Auth is independent of that choice — e.g. temporary credentials (add `DbUser` to connect to a cluster as a database user), Secrets Manager (`SecretArn`), or IAM Identity Center. On the CLI these are `--workgroup-name` / `--cluster-identifier`, `--database`, and `--db-user` or `--secret-arn`.
   `DbUser` issues temporary credentials via `GetClusterCredentials` rather than using a
   stored password. Rotate the secret when using `SecretArn`.
+- **Express** = `WorkgroupName` `express-default` with `Database` `dev`, or no target, and
+  IAM authentication only. → `references/redshift-express.md`
 - Log the API calls: `redshift-data:*` actions land in CloudTrail, and cluster-side
   activity needs Redshift audit logging (`useractivitylog`, `connectionlog`, `userlog`)
   enabled separately — CloudTrail alone does not record the SQL that ran.
