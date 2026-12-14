@@ -120,7 +120,7 @@ upstreams:
 - group: azure-skills
   repo: https://github.com/microsoft/azure-skills
   track: main
-  commit: 9d46511c1828eee052d6d0ef4652dcd548565e27
+  commit: 2863dac2d3dfe067dfa7cee58fc202dc2044fe16
   subdir: ''
   mode: mirror
   license: MIT
