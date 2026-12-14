@@ -1,10 +1,10 @@
 # Using the Procedure API
 
-Procedures are reusable instruction blocks that an agent runs when a trigger matches. Use the ElevenLabs CLI by default to create, edit, and publish them. Python and JavaScript SDKs are also available for application code. Reference: [Procedures](https://elevenlabs.io/docs/eleven-agents/customization/procedures.md) · [API Reference](https://elevenlabs.io/docs/api-reference/agents/procedures/).
+Procedures are reusable instruction blocks that an agent runs when a trigger matches or a Start procedure workflow node starts it. Use the ElevenLabs CLI by default to create, edit, and publish them. Python and JavaScript SDKs are also available for application code. Reference: [Procedures](https://elevenlabs.io/docs/eleven-agents/customization/procedures.md) · [API Reference](https://elevenlabs.io/docs/api-reference/agents/procedures/).
 
 For what belongs in `trigger` and `content`, see [Writing Procedures](writing-procedures.md).
 
-One term to know: turning a structured procedure's steps into the form the agent executes is called compiling. The platform compiles every structured procedure on the branch when you publish; you never compile anything yourself or send a `workflow` in a request. The compiled result is currently visible as read-only nodes in the dashboard's Workflow tab.
+Turning a structured procedure's steps into the form the agent executes is called compiling. The platform compiles every structured procedure when the agent draft is saved or the agent is published; authors never compile anything themselves. Both operations validate every structured procedure on the branch and return any errors. Use a Start procedure workflow node (`type: "start_procedure"`, `procedure_id: "<attached procedure ID>"`) to start either procedure type at a chosen point in the workflow graph without a trigger match. Free-form content loads and traversal continues in the same turn; a structured procedure runs before the node's outgoing edges are evaluated. Connect workflow edges to the Start procedure node. Use a `sub_procedure` step to chain structured procedures.
 
 The CLI exposes the complete procedure lifecycle, including draft operations.
 
@@ -232,6 +232,8 @@ CREATE_RESPONSE=$(
 PROCEDURE_ID=$(printf '%s' "$CREATE_RESPONSE" | jq -r '.procedure_id')
 ```
 
+Include `visibility` in the create request when a procedure or folder needs a condition. See [Set or Clear Visibility](#set-or-clear-visibility) for the condition format.
+
 Fail if `procedure_id` is empty or null.
 
 A structured procedure uses the same endpoint with `type` set to `deterministic` and its steps JSON-encoded into `content`. See [Writing Procedures](writing-procedures.md) for what belongs in `trigger` and `content`, and for building that JSON string.
@@ -255,6 +257,31 @@ elevenlabs agents procedures drafts update \
 Treat the draft update body as a full replacement. Read the current draft, preserve `name` and `trigger` unless the user requested changes to them, and send them with the new `content`. Always send the existing `type`; it cannot change after creation, and a different value is rejected with `procedure_type_cannot_change`. Always send `trigger` explicitly rather than relying on a trigger embedded in `content`.
 
 Publish with the flow under [Publish](#publish).
+
+## Set or Clear Visibility
+
+Use the dedicated visibility endpoint or the hosted MCP tool `agents_update_procedure_visibility` to set the condition. The general `PATCH .../procedures/{procedure_id}/draft` request has no `visibility` field. This example makes the trigger visible to the agent only when the workflow is at node `support_node`.
+
+```bash
+curl --fail-with-body --request PATCH \
+  "https://api.elevenlabs.io/v1/convai/agents/${AGENT_ID}/branches/${BRANCH_ID}/procedures/${PROCEDURE_ID}/visibility" \
+  --header "xi-api-key: ${ELEVENLABS_API_KEY}" \
+  --header "Content-Type: application/json" \
+  --data '{
+    "visibility": {
+      "expression": {
+        "type": "eq_operator",
+        "left": {
+          "type": "dynamic_variable",
+          "name": "system__current_workflow_node_id"
+        },
+        "right": {"type": "string_literal", "value": "support_node"}
+      }
+    }
+  }'
+```
+
+For a folder, use its ID in the same endpoint. Send `{"visibility": null}` to clear the condition on the procedure or folder you're editing. Conditions on the folders that contain it still apply. The change stays in your branch draft until you [publish](#publish).
 
 ## Publish
 
@@ -289,8 +316,6 @@ On a validation failure the publish returns `400` and nothing is written:
 `errors` is keyed by procedure ID. Each entry carries the `path` of the offending field and a message naming the step. Repair every entry in the procedure draft and publish again. Each attempt reports the errors detected in that pass; fixing field-level errors may reveal structural errors on the next pass.
 
 Saving a procedure draft with `PATCH .../procedures/{procedure_id}/draft` does not validate structured content. The check happens at publish, or at agent draft save as described next.
-
-The legacy `POST .../procedures/compile` endpoint still exists as a dry-run for existing callers, but do not use it. It will eventually be deprecated.
 
 ### Validate without publishing
 
