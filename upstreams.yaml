@@ -204,7 +204,7 @@ upstreams:
 - group: elevenlabs-skills
   repo: https://github.com/elevenlabs/skills
   track: main
-  commit: 81f1eafc65c9219ab4aa305d81ffc552a6f43f9d
+  commit: 2a0bc1b03965fc70e6ae1990ccb877da4e2187fe
   subdir: ''
   mode: mirror
   license: MIT
