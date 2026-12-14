@@ -500,7 +500,7 @@ upstreams:
 - group: netlify-skills
   repo: https://github.com/netlify/context-and-tools
   track: main
-  commit: 5851a0e75f2065395efe5f242b4f0c6763911412
+  commit: 28cacf4d5db5cb19e3c3a1c228c4b239bfc64eae
   subdir: ''
   mode: mirror
   license: MIT
