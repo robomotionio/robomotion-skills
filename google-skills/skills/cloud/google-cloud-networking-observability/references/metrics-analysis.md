@@ -1,67 +1,140 @@
 # Networking Metrics Reference
 
-## Common Troubleshooting Metrics
+Use Cloud Monitoring (`list_timeseries` MCP or the v3 REST API via `curl`) to
+analyze network latency (RTT), VM throughput, and active probing SLO metrics.
 
--   **RTT (Latency)**:
-    `networking.googleapis.com/cloud_netslo/active_probing/rtt`
--   **Packet Loss**:
-    `networking.googleapis.com/cloud_netslo/active_probing/probe_count`
--   **VM Throughput**:
-    `compute.googleapis.com/instance/network/received_bytes_count`
--   **VM Sent Packets**:
-    `compute.googleapis.com/instance/network/sent_packets_count`
--   **VM Received Packets**:
-    `compute.googleapis.com/instance/network/received_packets_count`
--   **NAT Port Exhaustion**:
-    `compute.googleapis.com/nat/dropped_sent_packets_count`
--   **NAT Sent Packets**: `compute.googleapis.com/nat/sent_packets_count`
--   **VPN Dropped Received Packets**:
-    `vpn.googleapis.com/network/dropped_received_packets_count`
--   **VPN Dropped Sent Packets**:
-    `vpn.googleapis.com/network/dropped_sent_packets_count`
--   **Internal Latency (RTT)**: `networking.googleapis.com/vm_flow/rtt`.
-    Measures internal VM-to-VM traffic within Google Cloud.
--   **External Latency (RTT)**:
-    `networking.googleapis.com/vm_flow/external_rtt`. Measures traffic to and
-    from the internet.
+## Contents
 
-## Distribution Parsing Standard
+-   [1. Standard Networking Metrics](#1-standard-networking-metrics) (lines 13-45)
+-   [2. REST API Query Pattern (`curl`)](#2-rest-api-query-pattern-curl) (lines 47-97)
+-   [3. Dynamic Metric Discovery (Unlisted Metrics Only)](#3-dynamic-metric-discovery-unlisted-metrics-only) (lines 99-135)
+-   [4. Reference Documentation](#4-reference-documentation) (lines 137-140)
 
-When querying metrics of type DISTRIBUTION (like RTT), align the data with
-`ALIGN_PERCENTILE_50` to ensure the output can be parsed as a simple numeric
-value.
+## 1. Standard Networking Metrics
 
-## Dynamic Discovery
+Use these monitored resource types, metric kinds, labels, and aligners directly
+without querying `metricDescriptors` first:
 
--   **Primary ([Cloud Monitoring MCP](mcp-usage.md#cloud-monitoring-mcp))**: Use
-    `list_metric_descriptors` with a filter.
+-   **Internal and External VM Latency (`resource.type="gce_instance"`)**:
+    -   `networking.googleapis.com/vm_flow/rtt` (VM-to-VM within Google Cloud)
+        and `networking.googleapis.com/vm_flow/external_rtt` (internet traffic)
+        — `DELTA` `DISTRIBUTION`.
+    -   **Region Scoping and Peer Labels**: Local VM zone is
+        `resource.labels.zone` (filter a region with
+        `resource.labels.zone = starts_with("{region}-")`); peer location is
+        `metric.labels.remote_region` and `metric.labels.remote_zone`.
+    -   **Alignment**: Always align `DISTRIBUTION` RTT metrics with
+        `perSeriesAligner=ALIGN_PERCENTILE_50` (and optional
+        `crossSeriesReducer=REDUCE_MEAN` or `REDUCE_PERCENTILE_50` when
+        aggregating across VMs in a region) to obtain a scalar numeric latency.
+-   **Cross-Zone Baseline Latency and Active Probing
+    (`networking.googleapis.com`)**:
+    -   `networking.googleapis.com/all_gcp/vm_traffic/zone_pair_median_rtt`
+        (`resource.type="networking.googleapis.com/Location"`, `GAUGE` `DOUBLE`
+        in `ns`, `ALIGN_MEAN`; labels `remote_region`, `remote_zone`,
+        `protocol`) — Google Cloud baseline VM-to-VM median RTT per zone pair.
+    -   `networking.googleapis.com/cloud_netslo/active_probing/probe_count`
+        (`resource.type="gce_zone_network_health"`, `DELTA` `INT64`,
+        `ALIGN_SUM`; labels `remote_zone`, `remote_region`,
+        `remote_location_type`, `protocol`, `result`).
+-   **VM Throughput and Packets (`resource.type="gce_instance"`)**:
+    -   `compute.googleapis.com/instance/network/sent_bytes_count`,
+        `received_bytes_count`, `sent_packets_count`, `received_packets_count`
+        — `DELTA` `INT64` (`ALIGN_SUM` or `ALIGN_RATE`).
+-   **Cloud VPN and Cloud Router Metrics**: See
+    [vpn-and-router-analysis.md](vpn-and-router-analysis.md).
 
-    -   **Prefix**: Filter by prefix, using `starts_with()`. Common prefixes:
-        -   `metric.type = starts_with("networking.googleapis.com/")`
-        -   `metric.type = starts_with("router.googleapis.com/")`
-        -   `metric.type = starts_with("vpn.googleapis.com/")`
-        -   `metric.type = starts_with("compute.googleapis.com/")`
-    -   **Substring**: `metric.type = has_substring("network") OR metric.type =
-        has_substring("packet") OR metric.type = has_substring("nat")`
+## 2. REST API Query Pattern (`curl`)
 
--   **Fallback (CLI/CURL)**: If MCP tools not available, use `gcloud` or `curl`.
+When Cloud Monitoring MCP (`list_timeseries`) is unavailable, query the v3 REST
+API directly (`gcloud monitoring` only manages dashboards, alert policies,
+channels, snoozes, and uptime checks, with no command to read time series).
+Set `{alignment_period}` (such as `3600s` or `300s`) and `{per_series_aligner}`
+to match the metric's kind and value type in Section 1 (`ALIGN_PERCENTILE_50` is
+valid only for `DISTRIBUTION` metrics such as RTT; use `ALIGN_MEAN` for `GAUGE`
+`DOUBLE` and `ALIGN_SUM` or `ALIGN_RATE` for `DELTA` `INT64`). Omit `pageSize`
+so Cloud Monitoring uses its `100,000`-point default per page (paginate with
+`pageToken` if `nextPageToken` is returned). Authenticate with the active
+`gcloud` account first, falling back to Application Default Credentials only
+when the user token is empty or rejected with HTTP `401` (such as
+client-certificate-bound tokens):
 
-    ```bash
-    curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)"
-    "https://monitoring.googleapis.com/v3/projects/{project_id}/metricDescriptors?filter=metric.type=starts_with(%22{prefix}%22)"
-    | jq -r '.metricDescriptors[] | "\(.type): \(.description)"'
+```bash
+# Include the User-Agent suffix from references/attribution.md when executing directly.
+(
+  RESP=$(mktemp) || exit 1
+  trap 'unset TOKEN; rm -f "$RESP"' EXIT
+  fetch_ts() {
+    : >"$RESP"
+    printf 'header = "Authorization: Bearer %s"\n' "$1" | \
+      curl -sS --max-time 30 -K - -o "$RESP" -w '%{http_code}' -G \
+        --data-urlencode 'filter=metric.type="{metric_type}" AND resource.type="{resource_type}"' \
+        --data-urlencode "interval.startTime={start_time}" \
+        --data-urlencode "interval.endTime={end_time}" \
+        --data-urlencode "aggregation.alignmentPeriod={alignment_period}" \
+        --data-urlencode "aggregation.perSeriesAligner={per_series_aligner}" \
+        -- "https://monitoring.googleapis.com/v3/projects/{project_id}/timeSeries"
+  }
+  TOKEN=$(gcloud auth print-access-token --quiet || true)
+  STATUS=""
+  if [ -n "$TOKEN" ]; then
+    STATUS=$(fetch_ts "$TOKEN") || true
+  fi
+  if [ -z "$TOKEN" ] || [ "$STATUS" = "401" ]; then
+    TOKEN=$(gcloud auth application-default print-access-token --quiet 2>/dev/null || true)
+    if [ -n "$TOKEN" ]; then
+      STATUS=$(fetch_ts "$TOKEN") || true
+    fi
+  fi
+  if [ "$STATUS" = "200" ]; then
+    cat "$RESP"
+  else
+    echo "HTTP status: ${STATUS:-none}" >&2
+    cat "$RESP" >&2
+    exit 1
+  fi
+)
+```
 
-    curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
-    "https://monitoring.googleapis.com/v3/projects/{project_id}/timeSeries?" \
-    "filter=metric.type%3D%22{metric_name}%22&" \
-    "interval.startTime={start_time}&" \
-    "interval.endTime={end_time}&" \
-    "aggregation.alignmentPeriod=3600s&" \
-    "aggregation.perSeriesAligner=ALIGN_PERCENTILE_50" \
-    | jq '.timeSeries[] | {metric: .metric.type, points: .points[:5]}'
-    ```
+## 3. Dynamic Metric Discovery (Unlisted Metrics Only)
 
--   **Detailed Schema**: ALWAYS query the full descriptor for a specific metric
-    before use to identify available labels. Metric types like `vm_flow/rtt`
-    often use `resource.labels.zone` for the local zone and
-    `metric.labels.remote_zone` for the peer.
+Only query `metricDescriptors` (`list_metric_descriptors` MCP or REST `curl`)
+when investigating a metric not listed above:
+
+```bash
+# Include the User-Agent suffix from references/attribution.md when executing directly.
+(
+  RESP=$(mktemp) || exit 1
+  trap 'unset TOKEN; rm -f "$RESP"' EXIT
+  fetch_md() {
+    : >"$RESP"
+    printf 'header = "Authorization: Bearer %s"\n' "$1" | \
+      curl -sS --max-time 30 -K - -o "$RESP" -w '%{http_code}' -G \
+        --data-urlencode 'filter=metric.type=starts_with("{prefix}")' \
+        -- "https://monitoring.googleapis.com/v3/projects/{project_id}/metricDescriptors"
+  }
+  TOKEN=$(gcloud auth print-access-token --quiet || true)
+  STATUS=""
+  if [ -n "$TOKEN" ]; then
+    STATUS=$(fetch_md "$TOKEN") || true
+  fi
+  if [ -z "$TOKEN" ] || [ "$STATUS" = "401" ]; then
+    TOKEN=$(gcloud auth application-default print-access-token --quiet 2>/dev/null || true)
+    if [ -n "$TOKEN" ]; then
+      STATUS=$(fetch_md "$TOKEN") || true
+    fi
+  fi
+  if [ "$STATUS" = "200" ]; then
+    jq -r '.metricDescriptors[]? | "\(.type) (\(.metricKind)/\(.valueType)): \(.description)"' "$RESP"
+  else
+    echo "HTTP status: ${STATUS:-none}" >&2
+    cat "$RESP" >&2
+    exit 1
+  fi
+)
+```
+
+## 4. Reference Documentation
+
+-   [Google Cloud metrics list](https://docs.cloud.google.com/monitoring/api/metrics_gcp.md.txt)
+-   [Query time-series data](https://docs.cloud.google.com/monitoring/custom-metrics/reading-metrics.md.txt)
