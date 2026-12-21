@@ -11866,7 +11866,7 @@ groups:
   name: google-agents-cli
   title: Google Agents CLI
   type: group
-  version: 1.8.0
+  version: 1.18.0
   author: Google
   source_url: https://github.com/google/agents-cli
   license: Apache-2.0
@@ -11881,32 +11881,39 @@ groups:
   has_env_yaml: false
   has_changelog: true
   has_license: true
-  content_hash: 3267d8c92873
+  content_hash: ada2397a4990
   skills:
   - id: google-agents-cli/google-agents-cli-adk-code
     name: google-agents-cli-adk-code
     path: google-agents-cli/skills/google-agents-cli-adk-code
     title: google-agents-cli-adk-code
-    summary: This skill should be used when the user wants to "write agent code", "build an agent with ADK", "add a tool",
-      "create a callback", "define an agent", "use state management" — in a project that needs ADK (Agent Development Kit)
-      API patterns and code examples. It provides a quick reference for agent types, tool definitions, orchestration patterns,
-      callbacks, state management, the graph Workflow API, and reference recipes to study. Do NOT use for scaffolding (use
-      google-agents-cli-scaffold) or deployment (use google-agents-cli-deploy).
-    version: 1.8.0
+    summary: 'Writes and fixes ADK agent code in Python, Go, Java, Kotlin and TypeScript: tools, callbacks, state, sub-agents,
+      graph workflows, MCP, Live voice and the ADK recipe catalog. Use when the project uses ADK or the user names it, and
+      they want to add a tool, connect an MCP server, restructure into sub-agents or workflow steps, change the model or stream
+      responses.'
+    version: 1.18.0
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 21f74ebced49
+    content_hash: 152bcb8d7c2a
     files:
     - SKILL.md
+    - references/adk-deploy.md
+    - references/adk-eval.md
     - references/adk-go-workflows.md
     - references/adk-go.md
+    - references/adk-java.md
+    - references/adk-kotlin.md
+    - references/adk-observability.md
+    - references/adk-publish.md
     - references/adk-python-live.md
     - references/adk-python-workflows.md
     - references/adk-python.md
-    - references/samples.md
+    - references/adk-scaffold.md
+    - references/adk-typescript.md
+    - references/recipes.md
     author: Google
     source_url: https://github.com/google/agents-cli/tree/main/skills/google-agents-cli-adk-code
     license: Apache-2.0
@@ -11916,28 +11923,26 @@ groups:
     name: google-agents-cli-deploy
     path: google-agents-cli/skills/google-agents-cli-deploy
     title: google-agents-cli-deploy
-    summary: 'This skill should be used when the user wants to "deploy an agent", "deploy my ADK agent", "set up CI/CD", "configure
-      secrets", "troubleshoot a deployment", or needs guidance on Agent Runtime, Cloud Run, or GKE deployment targets, or
-      binding an agent to an Agent Gateway. Covers deployment workflows, service accounts, rollback, and production infrastructure.
-      Applies to any framework agents-cli deploys (ADK, LangChain, ...). Part of the agents-cli skills suite. Do NOT use for
-      agent API code patterns (ADK: use google-agents-cli-adk-code), evaluation (use google-agents-cli-eval), or project scaffolding
-      (use google-agents-cli-scaffold).'
-    version: 1.8.0
+    summary: Deploys agents with agents-cli to Agent Runtime, Cloud Run or GKE. Use when the user wants to deploy or go to
+      production, add a deployment target or CI/CD, set up Terraform, secrets or IAM, test or roll back a deployed agent,
+      put it behind Agent Gateway, use CMEK, or run batch inference from BigQuery.
+    version: 1.18.0
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 6db46ad27fae
+    content_hash: 899cb69bf4ea
     files:
     - SKILL.md
     - references/agent-runtime.md
     - references/batch-inference.md
-    - references/cicd-pipeline.md
+    - references/cicd.md
     - references/cloud-run.md
+    - references/cmek.md
+    - references/gateway.md
     - references/gke.md
-    - references/terraform-patterns.md
-    - references/testing-deployed-agents.md
+    - references/terraform.md
     author: Google
     source_url: https://github.com/google/agents-cli/tree/main/skills/google-agents-cli-deploy
     license: Apache-2.0
@@ -11947,25 +11952,22 @@ groups:
     name: google-agents-cli-eval
     path: google-agents-cli/skills/google-agents-cli-eval
     title: google-agents-cli-eval
-    summary: 'This skill should be used when the user wants to "run an evaluation", "evaluate my agent", "evaluate my ADK
-      agent", "write an eval dataset", "analyze eval failures", "compare eval results", "optimize agent", or needs guidance
-      on the Agent Platform eval methodology and the Quality Flywheel. Covers eval metrics, dataset schema, LLM-as-judge scoring,
-      and common failure causes. Applies to any agents-cli project, whatever framework the agent is written in. Do NOT use
-      for agent API code patterns (ADK: use google-agents-cli-adk-code), deployment (use google-agents-cli-deploy), or project
-      scaffolding (use google-agents-cli-scaffold).'
-    version: 1.8.0
+    summary: 'Evaluates agents with agents-cli: eval cases, LLM-judge metrics, scores and the fix loop. Use when the user
+      wants to evaluate or test the agent''s answers, write eval cases, measure hallucination or tool use, compare runs after
+      a change, make it cheaper or faster at the same quality, group failures, or auto-tune its instructions.'
+    version: 1.18.0
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 5ba05a2a25a7
+    content_hash: 281689b04fc0
     files:
     - SKILL.md
-    - references/advanced-commands.md
+    - references/build-eval.md
     - references/builtin-tools-eval.md
     - references/dataset_schema.md
-    - references/live-eval.md
+    - references/hillclimb.md
     - references/metrics-guide.md
     - references/multimodal-eval.md
     - references/user-simulation.md
@@ -11978,24 +11980,25 @@ groups:
     name: google-agents-cli-observability
     path: google-agents-cli/skills/google-agents-cli-observability
     title: google-agents-cli-observability
-    summary: This skill should be used when the user wants to "set up tracing", "monitor my agent", "configure logging", "add
-      observability", "debug production traffic", or needs guidance on monitoring deployed agents, including ADK (Agent Development
-      Kit) agents. Covers Cloud Trace, prompt-response logging, BigQuery Agent Analytics, third-party integrations (AgentOps,
-      Phoenix, MLflow, etc.), and troubleshooting. Part of the agents-cli skills suite. Do NOT use for deployment setup (use
-      google-agents-cli-deploy) or API code patterns (use google-agents-cli-adk-code).
-    version: 1.8.0
+    summary: Traces and monitors agents, ADK or any OpenTelemetry app, locally or on Google Cloud. Use when the user wants
+      traces or logs, token and cost tracking, alerts or dashboards, to store conversation transcripts or set their retention,
+      to debug one production conversation, to check production quality and turn failures into eval cases, or to send traces
+      to AgentOps, Phoenix, MLflow, Arize or Weave.
+    version: 1.18.0
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 2d0f10515efd
+    content_hash: 5cca11e78818
     files:
     - SKILL.md
-    - references/adk-docs.md
-    - references/bigquery-agent-analytics.md
-    - references/cloud-trace-and-logging.md
-    - references/feedback-mechanism.md
+    - references/content-capture.md
+    - references/monitoring.md
+    - references/quality-loop.md
+    - references/setup.md
+    - references/third-party.md
+    - references/verify-and-debug.md
     author: Google
     source_url: https://github.com/google/agents-cli/tree/main/skills/google-agents-cli-observability
     license: Apache-2.0
@@ -12005,19 +12008,16 @@ groups:
     name: google-agents-cli-publish
     path: google-agents-cli/skills/google-agents-cli-publish
     title: google-agents-cli-publish
-    summary: This skill should be used when the user wants to "publish an agent", "publish my ADK agent", "register an agent
-      with Gemini Enterprise", "publish to Gemini Enterprise", or needs guidance on the agents-cli publish gemini-enterprise
-      command. Also use when the user wants to "manage agents in Agent Registry", "list/update/delete registered agents",
-      or "register an MCP server". Covers ADK vs A2A registration modes, programmatic and interactive usage, flag reference,
-      auto-detection from deployment metadata, Agent Registry fleet management, and troubleshooting. Part of the agents-cli
-      skills suite. Do NOT use for deployment (use google-agents-cli-deploy).
-    version: 1.8.0
+    summary: Registers deployed agents in Gemini Enterprise and Agent Registry. Use when the user wants to publish the agent
+      to Gemini Enterprise (the Console's Gemini app), register it over A2A from its agent card, or list, update or remove
+      agents and MCP servers in Agent Registry.
+    version: 1.18.0
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 28fef30aa95f
+    content_hash: 66c260dd2185
     files:
     - SKILL.md
     author: Google
@@ -12029,21 +12029,18 @@ groups:
     name: google-agents-cli-scaffold
     path: google-agents-cli/skills/google-agents-cli-scaffold
     title: google-agents-cli-scaffold
-    summary: 'This skill should be used when the user wants to "create an agent project", "start a new ADK project", "build
-      me a new agent", "add CI/CD to my project", "add deployment", "enhance my project", or "upgrade my project". Part of
-      the agents-cli skills suite. Covers `agents-cli scaffold create`, `scaffold enhance`, and `scaffold upgrade` commands,
-      template options, deployment targets, and the prototype-first workflow. Do NOT use for writing agent code (ADK projects:
-      use google-agents-cli-adk-code) or deployment operations (use google-agents-cli-deploy).'
-    version: 1.8.0
+    summary: 'Creates, enhances and upgrades agents-cli projects from a framework template. Use when the user wants to scaffold
+      the project for an agent they designed, bring an existing agent under agents-cli, or upgrade a project to the latest
+      template. Deployment targets and CI/CD: google-agents-cli-deploy.'
+    version: 1.18.0
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: ea3b0b235ae9
+    content_hash: 41945382ae33
     files:
     - SKILL.md
-    - references/flags.md
     author: Google
     source_url: https://github.com/google/agents-cli/tree/main/skills/google-agents-cli-scaffold
     license: Apache-2.0
@@ -12053,26 +12050,21 @@ groups:
     name: google-agents-cli-workflow
     path: google-agents-cli/skills/google-agents-cli-workflow
     title: google-agents-cli-workflow
-    summary: This skill should be used when the user wants to "develop an agent", "build an agent using ADK", "run the agent
-      locally", "debug agent code", "test an agent", "deploy an agent", "publish an agent", "monitor an agent", or needs the
-      ADK (Agent Development Kit) development lifecycle and coding guidelines. Entrypoint for building ADK agents. Always
-      active — provides the full workflow (scaffold, build, evaluate, deploy, publish, observe), code preservation rules,
-      model selection guidance, and troubleshooting steps for ADK or any agent development.
-    version: 1.8.0
+    summary: Plans and builds new agents with agents-cli, in ADK or a framework with an agents-cli extension. Use when the
+      user wants to build a new agent, even with no framework named; add memory, document search, OAuth, human approval, moderation
+      or a schedule to an agent; resume work from .agents-cli-spec.md; run the agent locally; or override or add an agents-cli
+      command.
+    version: 1.18.0
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 9550f7d2caf3
+    content_hash: 386ce449b812
     files:
     - SKILL.md
-    - references/brainstorming.md
-    - references/commands.md
+    - references/design.md
     - references/extension.md
-    - references/internals.md
-    - references/spec-template.md
-    - references/terminology.md
     author: Google
     source_url: https://github.com/google/agents-cli/tree/main/skills/google-agents-cli-workflow
     license: Apache-2.0
