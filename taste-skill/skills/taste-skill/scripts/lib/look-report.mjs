@@ -1,0 +1,305 @@
+// Sample the exit as well as the opening. Keep the sheet bounded even with infinite scrolling.
+export function positions(height, scroll, phone, strip) {
+  const max = strip ? (phone ? 12 : 21) : (phone ? 6 : 9);
+  const step = strip ? 0.5 : 0.8;
+  const count = Math.min(max, 1 + Math.ceil(scroll / (height * step)));
+  if (count === 1) return [0];
+  return Array.from({ length: count }, (_, n) => Math.round(n * scroll / (count - 1)));
+}
+
+// The three common openings fit across a single 1536 px sheet. Keep the
+// individual files for type, focus, clipping and small controls.
+export async function overview(images) {
+  const height = 600, gap = 8, label = 23;
+  const canvas = document.createElement('canvas');
+  const fit = im => Math.round(height * im.width / im.height);
+  canvas.width = images.reduce((w, im) => w + fit(im) + gap, gap);
+  canvas.height = height + label + 2 * gap;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#171819';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = '#f6f7f8';
+  g.font = '13px system-ui, sans-serif';
+  g.imageSmoothingQuality = 'high';
+  let x = gap;
+  for (const im of images) {
+    const image = new Image();
+    image.src = 'data:image/jpeg;base64,' + im.data;
+    await image.decode();
+    g.fillText(im.width + ' × ' + im.height + (im.reduced ? '   Reduced motion' : ''), x, gap + 16);
+    g.drawImage(image, x, gap + label, fit(im), height);
+    x += fit(im) + gap;
+  }
+  return canvas.toDataURL('image/jpeg', 0.94).split(',')[1];
+}
+
+// Serialized into about:blank. Only the script's captures and their measured positions arrive here.
+export async function sheet(frames) {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d');
+  const gap = 8, label = 23;
+  const rows = [], samples = [];
+  const tile = document.createElement('canvas');
+  tile.width = 32;
+  tile.height = 24;
+  const pixels = tile.getContext('2d', { willReadFrequently: true });
+  // A solid CSS ancestor may be covered by a photograph, a canvas or a moving layer.
+  // Look for nearly flat patches where text should have ink. This is a visual
+  // review hint. A contrast audit needs the actual foreground and background colors.
+  const checking = frames.some(f => f.ink?.length);
+  const patch = document.createElement('canvas');
+  patch.width = 52;
+  patch.height = 24;
+  const probe = checking && patch.getContext('2d', { willReadFrequently: true });
+  const linear = checking && Array.from({ length: 256 }, (_, v) => {
+    const s = v / 255;
+    return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+  });
+  const levels = checking && new Float32Array(32 * 18);
+  const flat = (image, [x, y, w, h]) => {
+    probe.drawImage(image, x * image.width, y * image.height, w * image.width, h * image.height, 0, 0, 52, 24);
+    const rgb = probe.getImageData(0, 0, 52, 24).data;
+    // Either end of a word can cross a light edge. Exclude the empty top and
+    // bottom of the line box. A few dark specks in a photo cannot rescue a word.
+    for (const start of [0, 20]) {
+      let n = 0;
+      for (let j = 3; j < 21; j++) for (let i = (j * 52 + start) * 4, stop = i + 128; i < stop; i += 4)
+        levels[n++] = linear[rgb[i]] * .2126 + linear[rgb[i + 1]] * .7152 + linear[rgb[i + 2]] * .0722;
+      levels.sort();
+      const cut = Math.floor(levels.length * .05);
+      if ((levels[levels.length - 1 - cut] + .05) / (levels[cut] + .05) < 1.68) return true;
+    }
+    return false;
+  };
+  let top = gap, opening;
+  const preview = document.createElement('canvas');
+  preview.width = 60;
+  preview.height = 40;
+  for (const phone of [false, true]) {
+    const group = frames.filter(f => (f.width < 600) === phone);
+    if (!group.length) continue;
+    const lines = Math.ceil(group.length / (phone ? 6 : 3));
+    const columns = Math.ceil(group.length / lines);
+    const w = phone ? 222 : 452;
+    const h = Math.round(w * group[0].height / group[0].width);
+    for (let i = 0; i < group.length; i += columns) {
+      rows.push({ items: group.slice(i, i + columns), top, w, h });
+      top += label + h + gap;
+    }
+  }
+  canvas.width = Math.max(...rows.map(row => gap + row.items.length * (row.w + gap)));
+  canvas.height = top;
+  g.fillStyle = '#171819';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.font = '13px system-ui, sans-serif';
+  g.imageSmoothingQuality = 'high';
+  for (const row of rows) {
+    for (const [j, frame] of row.items.entries()) {
+      const x = gap + (row.w + gap) * j;
+      const image = new Image();
+      image.src = 'data:image/jpeg;base64,' + frame.data;
+      await image.decode();
+      g.drawImage(image, x, row.top + label, row.w, row.h);
+      if (frame.width === 1440 && !opening) {
+        const ctx = preview.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(image, 0, 0, 60, 40);
+        opening = btoa(String.fromCharCode(...ctx.getImageData(0, 0, 60, 40).data));
+      }
+      if (frame.hold !== undefined || frame.ink?.length) {
+        const sample = { width: frame.width, y: frame.y, box: frame.hold };
+        const box = frame.ink?.find(r => flat(image, r));
+        if (box) {
+          sample.faint = [Math.round(frame.width * (box[0] + box[2] / 2)), Math.round(frame.height * (box[1] + box[3] / 2))];
+          sample.menu = box[4];
+        }
+        if (sample.box) {
+          const [l, t, w, h] = sample.box;
+          pixels.drawImage(image, l * image.width, t * image.height, w * image.width, h * image.height, 0, 0, 32, 24);
+          sample.grid = btoa(String.fromCharCode(...pixels.getImageData(0, 0, 32, 24).data));
+        }
+        samples.push(sample);
+      }
+      g.fillStyle = '#f6f7f8';
+      const caption = frame.ms !== undefined ? frame.ms + 'ms   ' + frame.y + 'px' :
+        frame.step === undefined ? '↓ ' + frame.y + 'px' :
+        (frame.step === 0 ? 'Start' : (frame.failed ? 'Check step ' : 'Step ') + frame.step);
+      g.fillText(frame.width + 'px     ' + caption, x, row.top + 16);
+    }
+  }
+  return { jpeg: canvas.toDataURL('image/jpeg', 0.9).split(',')[1], samples, opening };
+}
+
+const alike = (a, b, delta, min = 4) => Array.isArray(a) && Array.isArray(b) &&
+  a.length === b.length && a.length >= min && a.length <= 6 &&
+  a.every((v, i) => Number.isFinite(v) && Number.isFinite(b[i]) && Math.abs(v - b[i]) <= delta);
+
+// Compare the visible pixels inside a large pinned subject. Captions scrolling beside it are
+// intentionally outside the sample. Ignore blank fields, repeated positions and discontinuities.
+// Compare to the first sample as well as the last to retain slow accumulated movement.
+export function quietHolds(samples, height) {
+  function similar(a, b) {
+    if (!alike(a.box, b.box, 0.018)) return false;
+    const left = Buffer.from(a.grid, 'base64'), right = Buffer.from(b.grid, 'base64');
+    let sum = 0, large = 0, lo = 255, hi = 0;
+    for (let i = 0; i < left.length; i += 4) {
+      const d = Math.max(Math.abs(left[i] - right[i]), Math.abs(left[i+1] - right[i+1]), Math.abs(left[i+2] - right[i+2]));
+      const l = (left[i] + left[i+1] + left[i+2]) / 3;
+      lo = Math.min(lo, l);
+      hi = Math.max(hi, l);
+      sum += d;
+      if (d >= 20) large++;
+    }
+    const n = left.length / 4;
+    return hi - lo > 32 && sum < 5 * n && large < 0.04 * n;
+  }
+  const spans = [];
+  let first, previous, count = 0;
+  const flush = () => {
+    if (count >= 3 && previous.y - first.y >= 1.2 * height) spans.push({ from: first.y, to: previous.y });
+    first = previous = null;
+    count = 0;
+  };
+  for (const sample of samples) {
+    if (!sample.box) { flush(); continue; }
+    if (previous && sample.y === previous.y) continue;
+    if (previous && (sample.y < previous.y || sample.y - previous.y > height * 1.5 ||
+        !similar(first, sample) || (first !== previous && !similar(previous, sample)))) flush();
+    if (!first) first = sample;
+    previous = sample;
+    count++;
+  }
+  flush();
+  return spans;
+}
+
+// Coarse value pattern and, only when one hue dominates, an accent class. Values are
+// averages over 1/24 of the view. No image bytes or headline copy go to the report.
+export function lightPattern(bytes) {
+  const tones = Array(24).fill(0);
+  const hues = Array(12).fill(0);
+  let count = 0;
+  for (let i = 0; i < 2400; i++) {
+    const [r, g, b] = bytes.subarray(4 * i, 4 * i + 3);
+    const cell = Math.floor(i / 600) * 6 + Math.floor(i % 60 / 10);
+    tones[cell] += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 800;
+    if (Math.max(r, g, b) - Math.min(r, g, b) <= 60) continue;
+    const angle = Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b);
+    hues[(12 + Math.round(angle * 6 / Math.PI)) % 12]++;
+    count++;
+  }
+  const peak = Math.max(...hues);
+  return { tones: tones.map(Math.round), accent: count >= 48 && peak > count * 0.75 ? hues.indexOf(peak) : null };
+}
+
+function opening(a, b) {
+  // Check only strong combinations. Shared CTA positions, white backgrounds or
+  // a brand color on their own are common across very different pages.
+  const sameAccent = Number.isInteger(a.accent) && a.accent === b.accent;
+  const valid = (row, len) => Array.isArray(row) && row.length === len && row.every(Number.isFinite);
+  if (!valid(a.heading, 4) || !valid(b.heading, 4)) return;
+  const sameTitle = flipped => {
+    const [x, y, w] = b.heading;
+    return alike(a.heading.slice(0, 3), [flipped ? 100 - x - w : x, y, w], 11, 3);
+  };
+  if (a.question === true && b.question === true && sameTitle(false)) {
+    if (a.numbered === true && b.numbered === true) return 'Both openings ask a numerical question in the same position.';
+    if (sameAccent) return 'Similar headline question, position and accent color.';
+  }
+  if (!sameAccent) return;
+  // Copy length can move the far edge while the opening stays on the same grid.
+  if (alike(a.heading.slice(0, 2), b.heading.slice(0, 2), 4, 2) &&
+      Math.abs(a.heading[3] - b.heading[3]) <= 4 && alike(a.media, b.media, 7) && alike(a.rhythm, b.rhythm, 12, 3))
+    return 'Similar title alignment, main visual, accent and section rhythm.';
+  if (!valid(a.tones, 24) || !valid(b.tones, 24)) return;
+  const mean = vals => vals.reduce((x, y) => x + y, 0) / vals.length;
+  const norm = vals => {
+    const avg = mean(vals);
+    const sd = Math.sqrt(mean(vals.map(v => (v - avg) ** 2)));
+    if (sd >= 3) return vals.map(v => (v - avg) / sd);
+  };
+  const x = norm(a.tones), y = norm(b.tones);
+  if (!x || !y || Math.abs(mean(a.tones) - mean(b.tones)) > 4) return;
+  for (const flip of [false, true]) {
+    if (!sameTitle(flip)) continue;
+    if (flip && sameTitle(false)) continue;
+    const corr = mean(x.map((v, i) => v * y[flip ? i + 5 - 2 * (i % 6) : i]));
+    if (corr >= 0.5) return (flip ? 'Mirrored' : 'Similar') + ' title placement, light distribution and accent color.';
+  }
+}
+
+// Compare the relation between the title and the visual at two sizes. A different
+// line break or a change of paint can leave this entire composition intact.
+function responsiveOpening([a, b], [c, d]) {
+  if (![a, b, c, d].every(shape => [shape?.heading, shape?.media].every(box =>
+    Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) && box[2] > 0 && box[3] > 0))) return;
+  const center = ([x, y, w, h]) => [x + w / 2, y + h / 2];
+  const stacked = ({ heading: [, y, , h], media: [left, top, width, height] }) =>
+    left <= 10 && left + width >= 90 && height >= 16 && top >= y + h - 2;
+  if (!stacked(c) || !stacked(d) || !alike(center(c.media), center(d.media), 6, 2) ||
+      Math.abs(c.media[3] - d.media[3]) > 7 || Math.abs(c.heading[1] - d.heading[1]) > 6) return;
+  const side = ({ heading: [x, , w], media: [left, , width] }) =>
+    x + w <= left + 2 ? 'left' : left + width <= x + 2 ? 'right' : null;
+  if (side(a) && side(a) === side(b) && Math.min(a.media[2], b.media[2]) >= 40 &&
+      alike(a.media, b.media, 7) && alike(center(a.heading), center(b.heading), 6, 2))
+    return 'Same title and visual split on desktop, with the picture in the same position on a phone.';
+  if (stacked(a) && stacked(b) && Math.min(a.heading[2], b.heading[2]) >= 60 && alike(a.heading, b.heading, 8) &&
+      Math.abs(a.media[3] - b.media[3]) < 10 && Math.abs(a.media[1] - b.media[1]) < 18)
+    return 'A large title over a wide visual recurs at both sizes. Compare how the scene unfolds.';
+}
+
+// Compare observable relationships. Never count two missing observations as evidence of similarity.
+// No promise about the quality of a design. A shared product system will quite properly match itself.
+export function compareLayouts(views, previous) {
+  const matches = [];
+  let reason, desktop, phone;
+  for (const { width, height, shape: a } of views) {
+    const b = previous.find(v => v?.width === width && v.height === height)?.shape;
+    if (!b) continue;
+    if (width === 1440) {
+      desktop = [a, b];
+      reason = opening(a, b);
+    }
+    if (width === 390) phone = [a, b];
+    const matchesAtWidth = ['heading', 'media', 'action'].filter(k => alike(a[k], b[k], 7));
+    if (alike(a.rhythm, b.rhythm, 12, 3)) matchesAtWidth.push('rhythm');
+    if (matchesAtWidth.length >= 2 && (matchesAtWidth.includes('media') || matchesAtWidth.includes('rhythm')))
+      matches.push({ width, features: matchesAtWidth });
+  }
+  if (!reason && desktop && phone) reason = responsiveOpening(desktop, phone);
+  return { matches, ...(reason && { reason }), inspect: !!reason || matches.some(m => m.width === 1440 && m.features.length >= 3) || matches.length >= 2 };
+}
+
+export function summarize(report, out) {
+  const byCode = new Map();
+  for (const { width, findings } of report.views) {
+    for (const f of findings) {
+      const key = f.level + ' ' + f.code + (['task', 'hold', 'ink', 'motion'].includes(f.code) ? ' ' + f.where + ' ' + f.what : '');
+      if (!byCode.has(key)) byCode.set(key, { ...f, widths: new Set() });
+      byCode.get(key).widths.add(width);
+    }
+  }
+  const lines = [...byCode.values()].sort((a, b) => a.level.localeCompare(b.level));
+  const broken = lines.some(f => f.level === 'fix');
+  const tasks = (report.taskSheets || []).map((file, i) => {
+    const counts = report.views.flatMap(v => {
+      const t = v.tasks ? v.tasks[i] : v.task;
+      return t ? [v.width + 'px ' + t.completed + '/' + t.steps] : [];
+    });
+    return 'Task ' + (i + 1) + ' — ' + counts.join(', ') + '. Review ' + file + '.';
+  });
+  const first = report.overview || report.views[0]?.image || 'story.jpg';
+  const story = report.views.some(v => v.frames?.length > 1) && !report.taskSheets?.includes('story.jpg');
+  const message = [
+    'Looked at ' + report.views.map(v => v.width).join(', ') + 'px in ' + (report.elapsedMs / 1000).toFixed(1) +
+      's. Open ' + out.replaceAll('\\', '/') + '/' + first + (story && first !== 'story.jpg' ? ' and story.jpg.' : '.'),
+    ...tasks,
+    ...report.views.filter(v => v.motion?.file).map(({ motion: m }) =>
+      'Watch ' + m.file + ' (' + m.start + ' to ' + m.end + 'px). Timed samples in ' + report.motionSheet + '.'),
+    ...lines.slice(0, 8).map(f => f.level.toUpperCase() + ' ' + f.code + ' ' + [...f.widths].join('/') + ' ' + f.where + ' — ' + f.what),
+    lines.length > 8 && 'Also in report.json — ' + lines.slice(8).map(f => f.code).join(', ') + '.',
+    report.similarity?.inspect && 'REVIEW ' + (report.similarity.reason || 'Similar opening or rhythm.') + ' Compare both sheets. Does this job justify the same composition?',
+    !lines.length && !tasks.length && !report.similarity?.inspect && 'No findings in these samples. Inspect the work and try the main action.'
+  ].filter(Boolean).join('\n');
+  return { message, broken };
+}

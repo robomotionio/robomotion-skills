@@ -1,0 +1,471 @@
+// Serialized into a Chrome isolated world by look.mjs. Return geometry and small closed-vocabulary
+// findings. No project copy, data values, URLs or browser code become commands or report paths.
+export function inspectPage({ width, kind, full = false }) {
+  const page = document.scrollingElement || document.documentElement;
+  const height = innerHeight;
+  const findings = [];
+  const memo = new WeakMap();
+  const css = (el) => getComputedStyle(el);
+  const rect = (el) => el.getBoundingClientRect();
+  const visible = (el) => {
+    if (!el) return false;
+    if (!memo.has(el)) {
+      const { width, height } = rect(el);
+      memo.set(el, width > 1 && height > 1 && el.checkVisibility({ visibilityProperty: true }));
+    }
+    return memo.get(el);
+  };
+  const clean = (s) => s.replace(/\s+/g, ' ').trim();
+  const text = (el) => clean(el.innerText || el.textContent || '');
+  const locationOf = (el) => {
+    if (!el) return 'page';
+    const parts = [];
+    for (let at = el; at && at !== document.body && parts.length < 4; at = at.parentElement) {
+      const tag = at.localName;
+      if (at.id && /^[a-z][\w-]{0,40}$/i.test(at.id) && document.getElementById(at.id) === at) {
+        parts.unshift('#' + at.id);
+        break;
+      }
+      let n = 1;
+      for (let sib = at.previousElementSibling; sib; sib = sib.previousElementSibling) if (sib.localName === tag) n++;
+      parts.unshift(tag + ':nth-of-type(' + n + ')');
+    }
+    return parts.join(' > ') || 'body';
+  };
+  const counts = {};
+  const note = (level, code, el, what) => {
+    counts[code] = (counts[code] || 0) + 1;
+    if (counts[code] <= 4) findings.push({ level, code, where: locationOf(el), what });
+  };
+  const fail = (id, el, why) => note('fix', id, el, why);
+  const review = (id, el, why) => note('review', id, el, why);
+  const list = (sel, node = document) => Array.from(node.querySelectorAll(sel));
+  const rendered = (sel) => list(sel).filter(visible);
+  const interactive = 'button,a[href],input:not([type="hidden"]),textarea,select,summary,[role="button"],[role="link"],[role="switch"],[role="tab"]';
+  const actions = rendered(interactive);
+  const headings = rendered('h1,h2,[role="heading"]');
+  const media = rendered('img,video,canvas,svg,picture,iframe,[role="img"]');
+  const controls = 'button,input,textarea,select,summary,[role="button"],[role="switch"]';
+  const ui = kind === 'dashboard';
+
+  if (innerWidth > width + 1 && page.scrollWidth <= page.clientWidth + 2)
+    fail('viewport', null, 'Layout is ' + innerWidth + 'px at ' + width + 'px. Check the viewport meta tag and fixed widths.');
+  if (page.scrollWidth > page.clientWidth + 2) {
+    // An inner horizontal scroller is fine. Report the first outer box crossing the canvas.
+    const over = list('body *').slice(0, 3000).find(el => {
+      const r = rect(el);
+      return r.right > innerWidth + 2 && r.width > 1 && visible(el) &&
+        (!el.parentElement || rect(el.parentElement).right <= innerWidth + 2);
+    });
+    fail('overflow', over, 'Document is ' + (page.scrollWidth - page.clientWidth) + 'px too wide. Fix the offending box before clipping the page.');
+  }
+  if (!document.body || (!clean(document.body.innerText) && !actions.length && !media.length))
+    review('empty', null, 'No visible text, controls or media detected. Check loading and the first paint.');
+  if (!document.title.trim()) review('title', null, 'Give this view a useful browser title.');
+  if (!document.documentElement.lang) review('language', null, 'Identify the document language.');
+  for (const img of rendered('img')) {
+    if (img.complete && !img.naturalWidth && (img.currentSrc || img.hasAttribute('src')))
+      fail('image', img, 'Image could not be decoded. Check source, path and format.');
+    if (!img.hasAttribute('alt') && !img.closest('[aria-hidden="true"],[role="presentation"],[role="none"]') && !img.ariaLabel && !img.hasAttribute('aria-labelledby'))
+      review('alt', img, 'Describe the useful detail or set alt="" for decoration.');
+  }
+  const ids = new Set();
+  for (const el of list('[id]')) {
+    if (el.id && ids.has(el.id)) review('duplicate-id', el, 'This id is repeated. Check labels, fragment links and controls.');
+    ids.add(el.id);
+  }
+  const decorated = new Map();
+  for (const a of rendered('a[href]')) {
+    const href = a.getAttribute('href').trim();
+    if (/^#(?![!/?])[^:]+$/.test(href) && !/^#top$/i.test(href)) {
+      const group = !ui && a.closest('nav,[role="navigation"],header');
+      if (group && !a.closest('[inert],[aria-hidden="true"]') &&
+          a.checkVisibility({ opacityProperty: true }) && /\p{L}/u.test(text(a))) {
+        const arrow = /^[←-↙⟶➜]|[←-↙⟶➜]$/u;
+        if (arrow.test(text(a)) || ['::before','::after'].some(p =>
+          arrow.test(getComputedStyle(a, p).content.replace(/["'\s]/g, '')))) {
+          const n = (decorated.get(group) || 0) + 1;
+          decorated.set(group, n);
+          if (n === 2) review('menu-arrows', group, 'Several section links have arrows. Try the labels alone. Keep direction cues that change the meaning.');
+        }
+      }
+      let target = href.slice(1);
+      try { target = decodeURIComponent(target); } catch { /* malformed fragment */ }
+      if (!ids.has(target) && !document.getElementsByName(target).length)
+        review('fragment', a, 'No matching target for this link. Verify the destination or client-side route.');
+    } else if (href === '#' || !href || /^javascript:/i.test(href))
+      review('placeholder', a, 'Check this control leads somewhere. Use a button for an in-page action.');
+  }
+  for (const el of actions.slice(0, 800)) {
+    if (el.closest('[inert],[aria-hidden="true"]')) continue;
+    const labelBy = el.getAttribute('aria-labelledby')?.split(/\s+/).some(id => {
+      const other = document.getElementById(id);
+      return other && text(other);
+    });
+    if (!(text(el) || el.title?.trim() || el.ariaLabel?.trim() || labelBy || el.alt ||
+      (el.labels && Array.from(el.labels).some(text)) || el.querySelector('img[alt]:not([alt=""]),svg title,[aria-label]') ||
+      el.matches('input[type="submit"],input[type="reset"],input[type="button"][value]')))
+      review('name', el, 'Check the accessible name. Label the control in its own context.');
+    if (!el.matches(':disabled,[aria-disabled="true"]') && el.matches(controls) &&
+        el.tabIndex < 0 && !el.closest('[role="toolbar"],[role="menu"],[role="tablist"],[role="grid"],[role="radiogroup"]'))
+      review('keyboard', el, 'Check this control is reachable by keyboard.');
+    if (width <= 390 && el.matches(controls) && Math.min(rect(el).width, rect(el).height) < 24 &&
+        !el.matches(':disabled,[type="radio"],[type="checkbox"]'))
+      review('touch', el, 'Small hit area. Check spacing and the actual touch target.');
+  }
+
+  // Inspect ordinary text against the nearest opaque ancestor. Sibling images and pseudo-elements
+  // can obscure that surface, so even a measured case needs a visual check.
+  const rgb = (raw) => /^rgb\(\d+, \d+, \d+\)$/.test(raw) ? raw.match(/\d+/g).map(Number) : null;
+  const luminance = (c) => c.reduce((sum, val, i) => {
+    const s = val / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  const contrast = (el) => {
+    const style = css(el);
+    const foreground = rgb(style.color);
+    if (!foreground || style.textShadow !== 'none' || el.closest(':disabled,[aria-disabled="true"],svg,[aria-hidden="true"]')) return;
+    let background;
+    for (let p = el; p; p = p.parentElement) {
+      const s = css(p);
+      if (s.opacity !== '1' || s.filter !== 'none' || s.mixBlendMode !== 'normal' || s.backgroundImage !== 'none') return;
+      if (s.backgroundColor === 'rgba(0, 0, 0, 0)') continue;
+      background = rgb(s.backgroundColor);
+      if (!background) return;
+      break;
+    }
+    if (!background) return;
+    const a = luminance(foreground), b = luminance(background);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const minimum = parseFloat(style.fontSize) >= (Number(style.fontWeight) >= 700 ? 56 / 3 : 24) ? 3 : 4.5;
+    if (ratio < minimum)
+      review('contrast', el, 'Computed colors give ' + ratio.toFixed(2) + ':1 against the nearest solid surface. Inspect actual pixels, aim for ' + minimum + ':1.');
+    return true;
+  };
+  const copy = document.createRange();
+  // Compare the actual letters. Padding and a wide parent can hide a lost gap.
+  const menu = [];
+  const checkMenu = (el, nodes) => {
+    if (menu.length >= 60 || !el.closest('header,nav,[role="banner"],[role="navigation"]')) return;
+    const link = el.closest(interactive);
+    if (!link || link.closest('[inert],[aria-hidden="true"]') || rect(link).top > 180 ||
+        !el.checkVisibility({ opacityProperty: true })) return;
+    for (const n of nodes) {
+      copy.setStart(n, n.data.search(/\S/));
+      copy.setEnd(n, n.data.trimEnd().length);
+      for (const a of copy.getClientRects()) {
+        if (a.width < 8 || a.height < 8 || a.right < 4 || a.left > innerWidth - 4 || a.top > 180 || a.bottom < 4) continue;
+        if (menu.some(([other, b]) => link !== other && Math.max(a.left - b.right, b.left - a.right) < 2 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5 * Math.min(a.height, b.height))) {
+          review('menu-gap', link, 'Two menu labels touch. Check the word gap, wrap or stack the links.');
+          return;
+        }
+        menu.push([link, a]);
+        if (menu.length >= 60) return;
+      }
+    }
+  };
+  const cut = (el, nodes) => {
+    const b = rect(el);
+    if (b.top >= height || b.bottom <= 0 || b.left >= innerWidth || b.right <= 0 ||
+        (b.left >= -4 && b.right <= innerWidth + 4 && el.scrollWidth <= el.clientWidth + 4) ||
+        el.closest('svg,pre,[aria-hidden="true"],[inert]')) return false;
+    for (let p = el; p; p = p.parentElement) {
+      const s = css(p);
+      if (s.clip !== 'auto' || s.clipPath !== 'none' || +s.opacity < .65 ||
+          ((/auto|scroll/.test(s.overflowX) || s.textOverflow === 'ellipsis') && p.scrollWidth > p.clientWidth + 2)) return false;
+    }
+    return nodes.some(n => {
+      copy.selectNodeContents(n);
+      return [...copy.getClientRects()].some(r => r.height >= 8 && r.top < height && r.bottom > 0 &&
+        r.left < innerWidth - 5 && r.right > 5 && (r.left < -4 || r.right > innerWidth + 4));
+    });
+  };
+  let samples = 0;
+  for (const el of list('h1,h2,h3,a,p,li,button,label,td,th,span,div,small,strong,summary').slice(0, 900)) {
+    const nodes = Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.data.trim());
+    if (!nodes.length || !visible(el)) continue;
+    if (page.scrollWidth <= page.clientWidth + 2 && cut(el, nodes))
+      review('cut-text', el, 'Text crosses the screen edge. Check the full word or amount, especially inside a clipped opening.');
+    checkMenu(el, nodes);
+    if (contrast(el)) samples++;
+    if (samples >= 240) break;
+  }
+
+  // Taste is advisory. Measure visible patterns, never infer visual quality from a pass count.
+  // A pre-title is sometimes the only h1, with the real display line in a paragraph.
+  // Read the hierarchy people see. Leave data, buttons and navigation out of this heuristic.
+  const typeSize = el => parseFloat(css(el).fontSize);
+  const display = [...headings];
+  const data = 'table,time,nav,form,pre,code,output,data,meter,kbd,svg,[role="img"],[role="grid"],[role="listbox"],[role="timer"],[role="spinbutton"]';
+  const label = (el, h) => {
+    if (!el || el.closest(data + ',button,a,address,[role="button"],[role="navigation"]') ||
+        el.matches('header,svg') || el.querySelector('a,button,input,time,img,[role="button"]') || !visible(el)) return;
+    // Small icons are often part of the pre-title. Preserve actual wordmarks and artwork.
+    if (list('svg', el).some(icon => visible(icon) && Math.max(rect(icon).width, rect(icon).height) > 28)) return;
+    const words = clean(el.innerText || '');
+    // A description between a heading and a price can look like a pre-title.
+    if (!headings.includes(h) && el.matches('p') && /[.!?。！？]$/.test(words) &&
+        el.previousElementSibling?.matches('h1,h2,h3,[role="heading"]')) return;
+    if (rect(el).right <= rect(h).left || rect(el).left >= rect(h).right || !/\p{L}/u.test(words)) return;
+    if (typeSize(el) <= 0.72 * typeSize(h) && rect(el).height < 46 && words.length < 65)
+      review('eyebrow', el, 'Small label above a heading. Remove the pre-title and put any useful fact where it changes a decision.');
+  };
+  if (!ui) {
+    const min = Math.max(32, typeSize(document.body || page) * 1.7);
+    for (const el of list('p,div,span,strong').slice(0, 900)) {
+      if (display.length >= headings.length + 20) break;
+      if (el.children.length > 10 || el.closest(data + ',button,a,h1,h2,h3,[role="heading"],[role="button"],[aria-hidden="true"]') ||
+          !visible(el) || typeSize(el) < min || el.querySelector('button,p,div,h1,h2,h3,img,video,canvas')) continue;
+      const s = text(el);
+      if (s.length > 160 || !/\p{L}{2}/u.test(s) || display.some(parent => parent.contains(el))) continue;
+      if (/^[\p{Sc}\p{P}\s]*\p{N}[\p{N}\p{P}\s]*\p{L}{0,3}$/u.test(s)) continue; // large reading with a unit
+      // A large paragraph explaining a section can take several lines.
+      if (el.matches('p') && s.length > 72 && /[.!?。！？]\s+\S.*[.!?。！？]$/.test(s)) {
+        const h = el.closest('section,article')?.querySelector('h2,h3,[role="heading"]');
+        if (h && visible(h) && (h.compareDocumentPosition(el) & 4)) continue;
+      }
+      display.push(el);
+    }
+  }
+  const lineCount = (el) => {
+    const range = document.createRange();
+    const ys = [];
+    const size = typeSize(el);
+    // A wrapping span contributes an extra box of its own. Count visible lines of ink only.
+    const tree = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = tree.nextNode(); node; node = tree.nextNode()) {
+      if (!node.data.trim()) continue;
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) {
+        if (r.height > size * 0.55 && r.width >= 1 && !ys.some(y => Math.abs(r.top - y) < size * 0.55)) ys.push(r.top);
+      }
+    }
+    return ys.length;
+  };
+  if (!ui) {
+    for (const h of display.slice(0, 60)) {
+      if (h.closest('nav,[role="dialog"],dialog,[role="navigation"]')) continue;
+      const lines = lineCount(h);
+      if (lines > 2) review('headline', h, lines + ' lines. Aim for two at most. Try more width, different breaks or a smaller readable size. Keep the subject, verb and conditions if you edit.');
+      let before = h.previousElementSibling;
+      while (before && !visible(before)) before = before.previousElementSibling;
+      if (before && rect(before).bottom <= rect(h).top + 8 && rect(h).top - rect(before).bottom < 60) label(before, h);
+      const lead = h.firstElementChild;
+      if (lead && rect(lead).top < rect(h).top + 12 && rect(lead).bottom < rect(h).bottom - typeSize(h) * 0.5 &&
+          text(h) !== text(lead) && text(h).startsWith(text(lead)) && ['block', 'flex', 'grid'].includes(css(lead).display)) label(lead, h);
+      const accents = list('em,i,span,strong,b', h).filter(el => visible(el) && !el.closest('[aria-hidden="true"]'));
+      if (css(h).fontStyle === 'normal' && accents.some(el =>
+          /^(italic|oblique)/.test(css(el).fontStyle) && typeSize(el) >= typeSize(h) * 0.8 && text(el) && text(el) !== text(h)))
+        review('italic', h, 'A word in the display line switches to italics. Check the brief requires this emphasis.');
+      const family = css(h).fontFamily.split(',')[0].replace(/['"]/g, '');
+      const serif = /^(serif|ui-serif|Georgia|Times( New Roman)?|Garamond|EB Garamond|TimesNewRoman|Baskerville|Newsreader|Playfair Display|Bodoni Moda|DM Serif Display|Source Serif.*|Fraunces|Cormorant.*|Instrument Serif)$/i;
+      if (serif.test(family) || accents.some(s => serif.test(css(s).fontFamily.split(',')[0].replace(/['"]/g, ''))))
+        review('serif', h, 'Verify the brand or brief calls for this serif. Remove an ornamental font swap.');
+    }
+    for (const el of rendered('h1,h2,h3,p,strong,span,small,em,div').slice(0, 800)) {
+      if ((el.children.length > 1 && !el.matches('h1,h2,p')) ||
+          el.closest(data)) continue;
+      const s = text(el);
+      if (/^0[1-9]\s*[./—-]?$/.test(s) && !el.children.length && !el.closest('button,a,[aria-valuenow]'))
+        review('ordinal', el, 'Is this a usable value? Remove decorative section numbering.');
+      if (el.matches('h1,h2,p') && /(?:unlock (?:the|your) (?:future|full|power|potential)|designed (?:for|with) (?:the future|you in mind)|shaping the future|elevate your|where \w+ meets \w+|reimagine (?:what|your)|game.changing|seamlessly (?:connect|integrate)|supercharge your)/i.test(s))
+        review('generic-copy', el, 'Replace the broad pitch with a detail a customer can verify.');
+      if (s.length > 1 && s.length < 48 && /[A-Z]{3}/.test(s) && s === s.toUpperCase() &&
+          /mono|consolas|courier/i.test(css(el).fontFamily))
+        review('mono-label', el, 'An uppercase monospace label competes with the content. Use ordinary case and the main type family.');
+    }
+    for (const wrap of list('section,div,ul').slice(0, 600)) {
+      if (wrap.children.length !== 3 || !visible(wrap) || wrap.closest('nav,header,form,footer,article,[role="listbox"]')) continue;
+      const group = Array.from(wrap.children);
+      if (!group.every(el => visible(el) && el.querySelector('h2,h3,h4') && el.querySelector('p') && !el.querySelector('img,video,canvas'))) continue;
+      const first = rect(group[0]);
+      if (group.every(el => Math.abs(rect(el).width - first.width) < 4 && Math.abs(rect(el).height - first.height) < 12))
+        review('triplet', wrap, 'Three equal text blocks. Is the information truly parallel? Consider showing the actual comparison, work or process.');
+    }
+  } else {
+    const scopes = rendered('table,[role="table"],[role="grid"],[role="listbox"]');
+    for (const grid of scopes) {
+      if (grid.matches('table') && grid.rows.length > 1 && !grid.querySelector('th,[role="columnheader"]'))
+        review('table', grid, 'Make the column meanings available to a reader or screen reader.');
+      if (grid.scrollWidth > width + 10 && width <= 390)
+        review('narrow-data', grid, 'Check the row identifier stays with its action and that a person can reach the rest of the data.');
+    }
+    if (!actions.length) review('static', null, 'No visible controls detected. Verify the main task can actually be completed.');
+  }
+
+  // A full page needs distinct destinations in the scroll. Approximate their
+  // positions from the rendered layout, never by counting section tags. A
+  // row of cards, one purchase form or a group of disclosures reads together.
+  // Keep the result advisory. A visual sequence may have no headings at all.
+  const bands = [];
+  if (full && !ui) {
+    const skip = 'nav,footer,dialog,[role="navigation"],[role="contentinfo"],[role="dialog"],[aria-hidden="true"],[hidden]';
+    const group = 'form,[role="form"],ul,ol,[role="list"],[role="tabpanel"]';
+    const scope = 'article,section,[role="region"]';
+    const levels = 'h1,h2,[role="heading"][aria-level="2"]';
+    const blocks = new Set(), within = new Set();
+    const markers = list(scope + ',form,' + levels + ',main > figure,main > video').slice(0, 480);
+    for (const el of markers) {
+      if (within.has(el) || !visible(el) || el.closest(skip)) continue;
+      const owner = el.closest(group);
+      const region = el.closest(scope);
+      let block = owner || region || el;
+      if (!owner && el === region && el.querySelector(scope + ',form')) {
+        // Count a form or set of articles under one heading once, even on a phone.
+        if (!el.querySelector('section,[role="region"]')) {
+          const titles = el.querySelectorAll(levels);
+          if (titles.length === 1 && titles[0].closest(scope) === el && visible(titles[0])) {
+            blocks.add(el);
+            within.add(titles[0]);
+            for (const piece of el.querySelectorAll('article,form')) within.add(piece);
+          }
+        }
+        continue;
+      }
+      if (!owner && el.matches('h1,h2,[role="heading"]')) {
+        if (el.closest('details, summary, table, [role="tablist"]')) continue;
+        if (!text(el)) continue;
+        if (!region || region.querySelector(scope + ',form')) {
+          const parent = el.parentElement;
+          block = parent && !parent.matches('main,body,[role="main"]') && parent.querySelectorAll('h1,h2').length === 1 ? parent : el;
+        }
+      }
+      if (visible(block) && !block.closest(skip)) blocks.add(block);
+    }
+    const starts = [];
+    for (const el of blocks) {
+      const r = rect(el);
+      if (r.right <= 0 || r.left >= innerWidth || r.top + scrollY < -height || css(el).position === 'fixed') continue;
+      const lead = el.matches('h1,h2,[role="heading"]');
+      if (!lead && (r.height < 96 || r.width < width * .26)) continue;
+      const label = lead ? el : el.querySelector(levels);
+      if (label?.matches('h2,[aria-level="2"]') &&
+          /^(?:(?:image|photo) (?:credits|sources)|bild(?:nachweise?|quellen)|fotonachweise?|crédits? photos?)$/iu.test(text(label))) continue;
+      if (!lead && !el.matches('video') && !text(el) && !el.querySelector('img,video,canvas,figure,[role="img"],input,svg') &&
+          !css(el).backgroundImage.includes('url(')) continue;
+      starts.push(Math.max(0, Math.round(r.top + scrollY)));
+    }
+    for (const top of starts.sort((a, b) => a - b)) {
+      if (!bands.length || top - bands.at(-1) >= Math.min(140, height * .18)) bands.push(top);
+    }
+    if (bands.length < 8)
+      review('depth', null, 'Fewer than eight likely sections. Count each form, gallery or comparison once. Keep credits outside the count. Which visitor question still needs an answer?');
+  }
+
+  const nav = performance.getEntriesByType('navigation')[0];
+  const resources = performance.getEntriesByType('resource');
+  const bytes = resources.reduce((s, r) => s + r.encodedBodySize, nav?.encodedBodySize || 0);
+  if (bytes > 4000000) review('weight', null, (bytes / 1e6).toFixed(1) + ' MB of measurable resources. Check the first screen and defer secondary media.');
+  const firstView = el => rect(el).top < height && rect(el).bottom > 0 && rect(el).right > 0 && rect(el).left < innerWidth;
+  const title = ui ? headings.find(firstView) : display.filter(firstView).sort((a, b) => typeSize(b) - typeSize(a))[0];
+  const area = (el) => {
+    const r = rect(el);
+    return Math.max(0, Math.min(height, r.bottom) - Math.max(0, r.top)) * Math.max(0, Math.min(innerWidth, r.right) - Math.max(0, r.left));
+  };
+  // A wide, full site can put a framed preview beside a pitch and shrink
+  // its useful content to fit. Check the visible ink, including inside a hero
+  // header. Keep the labels of real grids and controls out of the count.
+  if (full && !ui && width >= 1024 && height >= 600 && document.body) {
+    const skip = 'nav,footer,dialog,form,table,pre,code,svg,time,select,[role="treegrid"],[role="menu"],[role="navigation"],[role="grid"],[role="table"],[role="listbox"],[role="dialog"],[aria-hidden="true"],[inert],[hidden]';
+    const tree = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const parts = new Map();
+    const wide = [];
+    const size = title && typeSize(title);
+    const lines = [], nearby = [];
+    for (let n = 0; n < 3000; n++) {
+      const node = tree.nextNode();
+      if (!node) break;
+      if (node.nodeType === 1) {
+        if (!title || !firstView(node) || area(node) < innerWidth * height * .14 || node.contains(title) ||
+            node.closest(skip) || !visible(node) || rect(node).top > height * .62) continue;
+        wide.push(node);
+        continue;
+      }
+      if (!node.data.trim()) continue;
+      const el = node.parentElement;
+      if (el.closest(skip + ',script,style,noscript,template') || !visible(el)) continue;
+      const item = el.closest('a,button,h1,h2,h3,p,label,summary,[role="button"],[role="heading"]') || el;
+      const lead = size >= 32 && title.contains(el);
+      const side = size >= 32 && !lead && !item.contains(title) && item.matches('p,a,button,summary,[role="button"]');
+      const group = lead ? lines : side ? nearby : null;
+      if (parts.has(item) && (!group || group.length >= 96)) continue;
+      range.selectNodeContents(node);
+      const r = range.getBoundingClientRect();
+      if (r.width < 2 || r.height < 6 || r.top >= height || r.bottom <= 0 || r.right <= 0 || r.left >= innerWidth ||
+          !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const px = typeSize(el);
+      if (!parts.has(item)) parts.set(item, px);
+      if (group && group.length < 96 && (lead ? px >= size * .75 : px < size * .75)) {
+        for (const line of range.getClientRects()) {
+          if (group.length >= 96) break;
+          if (line.width >= 2 && line.height >= 6 && line.top < height && line.bottom > 0 &&
+              line.left < innerWidth && line.right > 0) group.push(line);
+        }
+      }
+    }
+    // Compare each line with separate, smaller text. The heading box can
+    // fill a column even when the words end far from the next paragraph.
+    if (lines.some(a => nearby.some(b =>
+      Math.max(a.left - b.right, b.left - a.right) < 8 &&
+      Math.min(a.bottom - a.height * .12, b.bottom) - Math.max(a.top + a.height * .12, b.top) > .3 * b.height)))
+      review('heading-gap', title, 'The heading and nearby text nearly touch. Check the actual lines. Give them space or stack them before changing the words.');
+    const ink = [...parts];
+    const fill = el => {
+      for (let at = el; at; at = at.parentElement) {
+        const s = css(at);
+        if (s.backgroundImage !== 'none' || s.opacity !== '1' || s.filter !== 'none') return;
+        if (s.backgroundColor === 'rgba(0, 0, 0, 0)') continue;
+        const color = rgb(s.backgroundColor);
+        return color && luminance(color) + .05;
+      }
+      return 1.05;
+    };
+    let frame, tiny;
+    for (const el of wide.sort((a, b) => area(b) - area(a)).slice(0, 24)) {
+      const a = rect(el), b = rect(title);
+      const side = (a.left >= b.right - 1 || a.right <= b.left + 1) && a.top < b.bottom && a.bottom > b.top;
+      if (el.matches('main,header,[role="main"]') || el.closest('ul,ol,[role="list"]')) continue;
+      const s = css(el);
+      const image = el.matches('img,video,picture') || s.backgroundImage.includes('url(');
+      const rim = s.boxShadow !== 'none' || (parseFloat(s.borderTopWidth) > 0 && parseFloat(s.borderLeftWidth) > 0);
+      if (!frame && side && a.left > 12 && a.right < innerWidth - 12 && parseFloat(s.borderTopLeftRadius) >= 6 &&
+          (image || rim) && !el.querySelector('table,[role="grid"],[role="table"],form')) {
+        const back = fill(el.parentElement), face = image ? back : fill(el);
+        if (back && face && Math.max(back, face) < 1.2 * Math.min(back, face)) frame = el;
+      }
+      if (tiny || el.matches('canvas,[role="img"]')) continue;
+      const local = ink.filter(([item]) => el.contains(item));
+      const small = local.filter(([, size]) => size < 14).length;
+      if (local.length >= 10 && small > .6 * local.length) tiny = { el, small, total: local.length };
+    }
+    if (frame) review('framed-split', frame, 'A rounded inset sits beside the heading. Try a crop or scale that fits this subject alone. Let an edge in the work set the position of the words. Keep a real object or device intact.');
+    if (tiny) review('small-parts', tiny.el, tiny.small + ' of ' + tiny.total + ' visible text groups here are under 14px. Enlarge the part that explains the offer. Keep the complete detail available on inspection.');
+    else if (ink.length > 32) review('busy-opening', null, ink.length + ' visible text groups in the opening. Keep the offer and its conditions clear. Move secondary explanations to their point of use.');
+  }
+  const largest = (els) => els.filter(firstView).sort((a, b) => area(b) - area(a))[0];
+  const visual = largest([...media, ...list('main,header,section,figure,div').slice(0, 400)
+    .filter(el => visible(el) && css(el).backgroundImage.includes('url('))]);
+  const action = largest(actions.filter(el => !el.closest('nav,[role="navigation"]')));
+  const box = (el) => {
+    if (!el) return null;
+    const r = rect(el);
+    return [r.left / innerWidth, r.top / height, r.width / innerWidth, r.height / height].map(v => Math.round(100 * v));
+  };
+  const sections = rendered('main > section, body > section, main > article');
+  const headline = title && text(title);
+  const shape = {
+    ...(full && !ui && { bands: bands.slice(0, 40) }),
+    heading: box(title),
+    ...(headline && /[?？]$/.test(headline) ? { question: true, numbered: /\p{Nd}/u.test(headline) } : {}),
+    media: visual && area(visual) > 0.04 * height * innerWidth ? box(visual) : null,
+    action: box(action),
+    rhythm: sections.slice(0, 6).map(el => Math.round(100 * rect(el).height / height))
+  };
+  return {
+    height, width, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    scroll: Math.max(0, page.scrollHeight - page.clientHeight), firstBytes: bytes,
+    samples, shape, controls: actions.length, findings, counts
+  };
+}
