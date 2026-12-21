@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import chalk from 'chalk';
@@ -6,20 +7,32 @@ import prompts from 'prompts';
 import type { AIType } from '../types/index.js';
 import { AI_TYPES } from '../types/index.js';
 import { copyFolders, installFromZip, createTempDir, cleanup } from '../utils/extract.js';
-import { generatePlatformFiles, generateAllPlatformFiles } from '../utils/template.js';
+import {
+  generatePlatformFiles,
+  generateAllPlatformFiles,
+  planPlatformInstallActions,
+  planAllPlatformInstallActions,
+  PartialInstallError,
+} from '../utils/template.js';
 import { detectAIType, getAITypeDescription } from '../utils/detect.js';
 import { logger } from '../utils/logger.js';
 import {
   getLatestRelease,
   getAssetUrl,
   downloadRelease,
+  getGitHubTokenGuidance,
   GitHubRateLimitError,
   GitHubDownloadError,
 } from '../utils/github.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-// From dist/index.js -> ../assets (one level up to cli/, then assets/)
-const ASSETS_DIR = join(__dirname, '..', 'assets');
+const ASSETS_CANDIDATES = [
+  // Bun bundle: dist/index.js
+  join(__dirname, '..', 'assets'),
+  // TypeScript fallback: dist/commands/init.js
+  join(__dirname, '..', '..', 'assets'),
+];
+const ASSETS_DIR = ASSETS_CANDIDATES.find(path => existsSync(path)) ?? ASSETS_CANDIDATES[0];
 
 interface InitOptions {
   ai?: AIType;
@@ -27,6 +40,8 @@ interface InitOptions {
   offline?: boolean;
   legacy?: boolean; // Use old ZIP-based install
   global?: boolean; // Install to home directory (global mode)
+  dryRun?: boolean; // Preview install actions without writing files
+  token?: string; // GitHub PAT for higher API rate limits
 }
 
 /**
@@ -36,13 +51,14 @@ interface InitOptions {
 async function tryGitHubInstall(
   targetDir: string,
   aiType: AIType,
-  spinner: ReturnType<typeof ora>
+  spinner: ReturnType<typeof ora>,
+  token?: string
 ): Promise<string[] | null> {
   let tempDir: string | null = null;
 
   try {
     spinner.text = 'Fetching latest release from GitHub...';
-    const release = await getLatestRelease();
+    const release = await getLatestRelease(token);
     const assetUrl = getAssetUrl(release);
 
     if (!assetUrl) {
@@ -53,7 +69,7 @@ async function tryGitHubInstall(
     tempDir = await createTempDir();
     const zipPath = join(tempDir, 'release.zip');
 
-    await downloadRelease(assetUrl, zipPath);
+    await downloadRelease(assetUrl, zipPath, token);
 
     spinner.text = 'Extracting and installing files...';
     const { copiedFolders, tempDir: extractedTempDir } = await installFromZip(
@@ -67,13 +83,8 @@ async function tryGitHubInstall(
 
     return copiedFolders;
   } catch (error) {
-    // Cleanup temp directory on error
-    if (tempDir) {
-      await cleanup(tempDir);
-    }
-
     if (error instanceof GitHubRateLimitError) {
-      spinner.warn('GitHub rate limit reached, using template generation...');
+      spinner.warn(`GitHub rate limit reached, falling back to bundled assets.\n${getGitHubTokenGuidance()}`);
       return null;
     }
 
@@ -91,6 +102,10 @@ async function tryGitHubInstall(
     // Unknown errors - still fall back
     spinner.warn('Download failed, using template generation...');
     return null;
+  } finally {
+    if (tempDir) {
+      await cleanup(tempDir);
+    }
   }
 }
 
@@ -115,7 +130,15 @@ async function templateInstall(
   return generatePlatformFiles(targetDir, aiType, isGlobal, force);
 }
 
-export async function initCommand(options: InitOptions): Promise<void> {
+export interface InitDependencies {
+  cwd?: string;
+  exit?: (code: number) => void;
+}
+
+export async function initCommand(
+  options: InitOptions,
+  deps: InitDependencies = {}
+): Promise<void> {
   logger.title('UI/UX Pro Max Installer');
 
   let aiType = options.ai;
@@ -151,8 +174,32 @@ export async function initCommand(options: InitOptions): Promise<void> {
   const modeLabel = isGlobal ? ' (global)' : '';
   logger.info(`Installing for: ${chalk.cyan(getAITypeDescription(aiType))}${modeLabel}`);
 
+  const cwd = deps.cwd ?? process.cwd();
+  const exit = deps.exit ?? ((code: number) => process.exit(code));
+
+  // Dry run: print what the install would do, write nothing, exit 0
+  if (options.dryRun) {
+    console.log();
+    logger.info('Planned install actions (nothing will be written):');
+
+    if (aiType === 'all') {
+      const planned = await planAllPlatformInstallActions(cwd, isGlobal, options.force);
+      planned.forEach((actions, type) => {
+        console.log();
+        console.log(chalk.bold(getAITypeDescription(type as AIType)));
+        actions.forEach(action => console.log(`  ${chalk.cyan('·')} ${action}`));
+      });
+    } else {
+      const actions = await planPlatformInstallActions(cwd, aiType, isGlobal, options.force);
+      actions.forEach(action => console.log(`  ${chalk.cyan('·')} ${action}`));
+    }
+
+    console.log();
+    logger.success('Dry run complete — no files were written.');
+    return;
+  }
+
   const spinner = ora('Installing files...').start();
-  const cwd = process.cwd();
   let copiedFolders: string[] = [];
   let installMethod = 'template';
 
@@ -164,7 +211,7 @@ export async function initCommand(options: InitOptions): Promise<void> {
       }
       // Try GitHub download first (unless offline mode)
       if (!options.offline) {
-        const githubResult = await tryGitHubInstall(cwd, aiType, spinner);
+        const githubResult = await tryGitHubInstall(cwd, aiType, spinner, options.token);
         if (githubResult) {
           copiedFolders = githubResult;
           installMethod = 'github';
@@ -208,10 +255,27 @@ export async function initCommand(options: InitOptions): Promise<void> {
     console.log(chalk.dim('  2. Try: "Build a landing page for a SaaS product"'));
     console.log();
   } catch (error) {
+    if (error instanceof PartialInstallError) {
+      spinner.fail('Installation partially failed');
+      if (error.installedFolders.length > 0) {
+        console.log();
+        logger.info('Installed folders:');
+        error.installedFolders.forEach(folder => {
+          console.log(`  ${chalk.green('+')} ${folder}`);
+        });
+      }
+      console.log();
+      logger.error('Failed platforms:');
+      error.failures.forEach(({ aiType: failedPlatform, error: reason }) => {
+        console.log(`  ${chalk.red('x')} ${failedPlatform}: ${reason}`);
+      });
+      exit(1);
+      return;
+    }
     spinner.fail('Installation failed');
     if (error instanceof Error) {
       logger.error(error.message);
     }
-    process.exit(1);
+    exit(1);
   }
 }
