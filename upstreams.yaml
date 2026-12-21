@@ -625,7 +625,7 @@ upstreams:
 - group: superpowers
   repo: https://github.com/obra/superpowers
   track: main
-  commit: 8ca22dba9a94f28898bbce59f2537ff4d87c747d
+  commit: 522986dabe61efd8bee711a6ffe30df679cf6195
   subdir: ''
   mode: mirror
   license: MIT
