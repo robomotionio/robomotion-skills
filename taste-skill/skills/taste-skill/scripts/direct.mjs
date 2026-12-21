@@ -1,0 +1,470 @@
+#!/usr/bin/env node
+/*
+  One local, read-only design exercise. Node 22+.
+    node <skill>/scripts/direct.mjs <kind> "<short factual summary>" [--media photo | --invent] [--type] [--pool 3] [--variant 1] [--seed 17] [--json]
+  Summarize in English or German. Omit names, private text and shell syntax.
+  kind: product, software (marketing), portfolio, place, site, dashboard (the tool).
+  --media for supplied photo, film, work, model, ui, data or type.
+  --invent only without assets for an open product shape, industry-neutral software demo
+    or explicitly requested portfolio graphic study.
+  --pool 2–100 equally strong subjects, in brief or contact sheet order from 1. Skip dashboards.
+  --type suggests a Latin font unless media is type. Copy its folder with OFL.txt, link
+    font.css and set font-family with fallbacks for your language.
+  --variant tries another view. The working folder affects framing and invented material.
+    Use the same unsigned 32-bit --seed across folders to repeat a direction.
+*/
+import './lib/help.mjs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+
+export const directions = JSON.parse(readFileSync(new URL('../library/directions.json', import.meta.url), 'utf8'));
+
+// A single spatial cue must also work as a still with one photo.
+const photos = [
+  'Let the first word cross the right edge of a photo onto a color from that shot. Meet the edge if contrast suffers.',
+  'Run distinct views along one line, the largest in the middle. Place the title on that baseline. For a single photo keep it alone.',
+  'Hold a tall photo in the center. Set the name and a useful fact on opposite sides, level with the subject.',
+  'Let the whole shot float in a generous field. Put a short title in its quietest pocket. Leave the picture uninterrupted below.',
+  'Show one uncropped view. Find a surface inside the scene for the title. Keep the menu at a second depth.',
+  'Set the subject and a key fact on two lines across the screen. Open a strip of the photo between them.',
+  'Fit a large title close to a real contour in the shot. Let the nearer edge hide it as the visitor scrolls.',
+  'Bring a wide photo up from the bottom right corner to meet the first line. Put one useful action in the open margin.',
+  'Fill the screen with a single shot. Keep words in one quiet corner and the next step in another.',
+  'Show a change in two shots at the same scale under one title. With one shot, pair it with the fact it shows.'
+];
+
+// Select film advice with the composition. Only the matching line reaches the builder.
+const film = {
+  span: 'Set a short title in the space left by an edge in the film. Protect both in the paused poster and when playback fails.',
+  anchor: 'Hold one fixed point across two times in a shot. Let the visitor change the instant under that point. Both frames should work as posters.',
+  crop: 'Compose the poster around a small detail. Widen smoothly to the whole frame. Keep that detail in sight on a phone and in the still fallback.',
+  sequence: 'Give unequal space to distinct moments in one take. Make the stills link to their exact times. Carry a shape across the cut.',
+  type: 'Let a phrase lead straight to its moment in the film. Keep a still there and make the words work even when playback fails.',
+  entry: 'Find a threshold in a shot. Hold just before crossing it. Keep a clear sight line from that still into the next view.',
+  detail: 'Magnify a detail of the paused film in place. Keep the full frame in sight. Let the visitor return to this exact instant.',
+  reverse: 'Use a late frame as an invitation to rewind. Let a person see how the event started. Keep the two stills legible without playback.'
+};
+const framing = (scene, surface, clip) => ({ scene, surface, clip });
+const studies = {
+  product: [
+    "Put the viewer where the product does its work, looking back at it. Build the opening around what that position lets a person notice. Give the object a clear silhouette from there.",
+    "Open much too close for a catalog photograph. Let a precise material detail take up most of the view. Carry that same edge into the whole object in one continuous change of scale.",
+    "Treat the opening as a plan view from directly above. Design a composition that reads at this angle alone, then change elevation when the visitor investigates.",
+    "Use the gap the product creates to frame the place or person it serves. Fit a small, legible buying cue near the open edge.",
+    "Choose a bright, almost weightless setting for the first view. Use contact, reflection and a hard silhouette to make the mass convincing. Bring the surroundings into focus through use.",
+    "Compose one uninterrupted field. Tuck a compact buying decision into the space the silhouette leaves open. Give the product room on a phone.",
+    "Give the opening two simultaneous viewing distances on the same object. Register one feature across both views and let the visitor move the point of inspection.",
+    "Start with the object's effect at full scale, extending to the edges of the screen. Reveal the source by following that effect backwards, with a direct route to see and buy it.",
+    "Build an opening a person can operate through the object itself. Keep context and action near the relevant part. Give the familiar buying controls their own place once the visitor is ready.",
+    "Use a visible construction detail to organize the opening. Make the finished item emerge from a physical relationship between two views. Be clear about any illustrative process."
+  ],
+  software: [
+    framing("At the top, show one huge cropped detail of the result. Fit a low title across the width where the crop ends. Pull back to show its context.",
+      'Lift the detail out in one clear color.'),
+    framing("Put one usable input in the center. Fill the space on both sides with pieces of its actual answer. Update them on edit. Stack tightly on a phone.",
+      'Sample one color from that answer.'),
+    framing("Let one object span a tall seam. Change its state at the seam. Fit a short title where the shape recedes.",
+      'Keep both halves of the object aligned.'),
+    framing("Let the result occupy a narrow gap between two lines of type across the opening. Grow that gap on use. Set the title together on narrow screens.",
+      'Carry a single ink across the gap.'),
+    framing("Start inside the customer's world. Make one object from the example big enough to touch opposite edges. Group the words in one quiet corner.",
+      'Take the ground from that object.'),
+    framing("Start on the output someone would send a colleague. Extend it off the left edge, with the short pitch on the right at the height of the key detail.",
+      'Keep the background of that work.'),
+    framing("Give the center to the most recognizable shape in one result. Place the purpose above and the action below. Pull back to its whole context on use.",
+      'Give it one vivid ink on open space.'),
+    framing("Stack related samples from top to bottom along one edge. Give the chosen example the entire space beside them below a short title.",
+      'Match the active sample to its detail.'),
+    framing("Let one event travel from high on the left to low on the right. Fit the words into the space it leaves. Pause exactly where this tool matters.",
+      'Reserve strong color for the turning point.'),
+    framing("Set the explanation on a tall strip at the right. Let a close-up of one decision reach under it. Hand the full width back to the tool below.",
+      'Continue one color into the margin.')
+  ],
+  portfolio: [
+    framing("Open on two works joined by the same shape. Align the name with that joint.",
+      "Let one color cross it."),
+    framing("Take a detail the full height of the screen. Pull back to show where it fits. Keep the name in view.",
+      "Use the material's own color around it."),
+    framing("Give project names a full reading line. Let opening one move its neighbors apart in place.",
+      "Take the link color from the work."),
+    framing("Let a wide piece reach the top edge. Fit studio name and contact into the margin below.",
+      "Keep the light it was made for."),
+    framing("Hold a single piece in the center. Set the name and a short project index on opposite sides.",
+      "Keep a broad margin of plain paper."),
+    framing("Start inside the work. Place the maker's name at the end of one strong line in it.",
+      "Let the rest of that color reach the edge."),
+    framing("Line up two unlike pieces at the height where someone uses them. Put the words well above.",
+      "Match light across the pair."),
+    framing("Allow one work to fill a screen before the maker speaks. Keep identification and contact easy to find.",
+      "Let the work set all four edges."),
+    framing("Stack project titles along the bottom. Let the active work reach past the top of the list.",
+      "Draw one accent from the active piece."),
+    framing("Start on the left with the work at its own proportions. Set the maker's details in a narrow right margin.",
+      "Match the background to the edge of the piece.")
+  ],
+  place: [
+    framing('Give the visitor a fixed point of view. Let a shift in the scene reveal a practical choice.',
+      'Compose the view from the very top of the window, including the space behind navigation.', film.anchor),
+    framing('Let one small, recognizable detail grow into a view of its surroundings. Keep arrival information easy to find.',
+      'Let a deep tone from that detail fill the screen. Bring in daylight with the wider view.', film.crop),
+    framing('Use the real order of a visit as the reading direction. Give the moment worth the trip a sudden change in scale.',
+      'Start in the light of arrival and let it move with the actual time of the visit.', film.sequence),
+    framing('Take the dimensions of something visitors handle as a starting proportion. Echo that proportion once at a different scale.',
+      'Take a strong color from that object right to the top of the page.'),
+    framing('Contrast the scale of a single guest with the scale of a gathering. Keep both views grounded in the same place.',
+      'Use the darker part of the room or landscape to give figures their scale.'),
+    framing('Let the light in the strongest available material set the tone. Carry that light into the practical part of the page.',
+      'Set the name and navigation inside the same light as the scene.', film.span),
+    framing('Set the most useful list as carefully as a printed piece someone would take home. Let a detail interrupt it where a decision happens.',
+      'Let a strong local pigment fill the opening. Set the list in a single contrasting ink.', film.type),
+    framing('Use a threshold to change the composition. Make the visitor feel where they have arrived before giving the next instruction.',
+      'Compose the edge of the opening in shadow. Put the destination in the light.', film.entry),
+    framing('Try placing practical information directly in the path toward the main attraction. Remove the repeated summary at the end.',
+      'Use one ink against clear daylight. Leave the strongest color to the place itself.'),
+    framing('Use the difference between near and far as the transition. Give the visitor a direct path to the detail they came for.',
+      'Carry the distant atmosphere up to the top edge. Keep detail and contrast for the near view.', film.detail)
+  ],
+  site: [
+    framing('Use a real unit in the subject to organize space. When the unit changes, let the composition change with it.',
+      'Use the full strength of one pigment from the subject across the opening.', film.sequence),
+    framing('Start with the most telling fragment, then reveal the context that gives it a different meaning.',
+      'Extend the fragment right through the top edge. Use its darkest area for reversed type.', film.crop),
+    framing('Let a specific sentence do the work of navigation. Make its actionable words lead to real destinations.',
+      'Turn the screen into a two-color print. Let the louder color take more space.', film.type),
+    framing('Design the change between one dense passage and one very quiet view. Save that contrast for the most important decision.',
+      'Use pure white in the quiet area and a rich color behind the dense passage.'),
+    framing('Use an edge in the subject to divide the composition. Carry it across one transition and dissolve it when it stops helping.',
+      'Carry that division up through the header. Each side brings its own light.', film.span),
+    framing('Give two related facts unequal space. Let the smaller one change how the visitor reads the larger one.',
+      'Put a small bright shape in a much larger dark field. Let the eye find it.'),
+    framing('Find an existing artifact of this work. Use its reading order as raw material for a new composition.',
+      'Extend its actual surface behind the name and controls. Respect its color.'),
+    framing('Start at the point of consequence and let someone work backwards to the cause. Keep the primary action close to the evidence.',
+      'Show the result at the top edge. Set the title in the light left around it.', film.reverse),
+    framing('Create a sense of scale by holding one meaningful element steady as its surroundings change.',
+      'Set the foreground in the deepest color of the subject. Soften what lies beyond it.', film.anchor),
+    framing('Turn the hardest question into an interaction with a visible answer. Make the resting state informative on its own.',
+      'Fill the opening with a color from the subject. Let a change of value carry the answer.', film.detail)
+  ],
+  dashboard: [
+    'Lay out the surface for the longest realistic value first. Align the fields a person compares repeatedly.',
+    'Use one shared coordinate across related views. A selection in one should illuminate the corresponding evidence in the other.',
+    'Make the record itself the control where safe. Reveal secondary actions near their target and keep a keyboard route.',
+    'Treat the next unresolved decision as the visual anchor. Keep the rest of the work legible and immediately reachable.',
+    'Preserve the operator’s point of regard during updates. Reserve space for changing digits and names before data loads.',
+    'Use one quiet visual convention to distinguish scope, selection and consequence. Make each state recognizable without hue.',
+    'Build from the question a person would ask after spotting an outlier. Put the answer a single action away.',
+    'Let the actual data determine the shape of the view. Spend space on comparisons that are difficult to do mentally.',
+    'Keep a stable reading edge as details expand. Move auxiliary information out of that path before shrinking the text.',
+    'Draw the shortest useful path through the surface with keyboard focus. Let that path inform grouping and emphasis.'
+  ]
+};
+
+// A waiting list for a shared supply has different constraints from a calendar.
+const allocations = [
+  'Give each supply a column. Align demands in priority order. Put the remaining amount beside each claim. Make the first shortfall easy to locate.',
+  'Open on a shortage. Bring the claims competing for that supply together under its balance. Keep their place in the full order visible.',
+  'Start with parallel queues sharing one priority scale. Show the common balance above them. Connect each change to the claims it displaces.',
+  'Turn the priority list into a running balance. After each entry show what it consumes and what remains. Keep the last possible fit in view.',
+  'Make a narrow strip for each supply across the workspace. Show what takes up its capacity. Select a share to work with the related entries below.',
+  'Give each destination a column. Line them up with demand on the left. At each intersection show whether the item fits and why.',
+  'Give the selected item room to try another position. Compare the current and proposed balances in place. Name everyone affected.',
+  'Open an item in place. Show who needs the same supply in what order. Keep the initial and remaining amounts together.',
+  'Put the queue across the top. Below it, align the running balance of each supply with the items that consume it. Pair names and quantities on phones.',
+  'Separate the work ready to go from the items held back. Keep the original priorities. Put the smallest change that helps beside each obstacle.'
+];
+
+// The comparison determines the layout. Preserve filters and scroll position across views.
+const readings = [
+  'Organize the first view as aligned rows, one per interval. Put the change on a shared zero line and the record that explains it at the end of the row.',
+  'Start with the total and its most influential part side by side. Let the reader take that part out and see both periods recomputed against the original.',
+  'Let the time series take a narrow edge. Give the most space to the breakdown of the current selection. Keep the whole interval available alongside it.',
+  'Place two labelled positions on one scale for each group. Make the distance and direction of change readable before the exact figures. Keep the unit in sight.',
+  'Open on a single group in detail inside the full distribution. Pick the one that changes the conclusion most. Keep its weight in the total visible.',
+  'Use aligned miniature plots for the groups that behave differently. Match their scales. Let one date selection cross every plot.',
+  'Start with the change in the total. Show which groups contribute to it on opposite sides of a common baseline. Only stack additive quantities.',
+  'Build the overview from paired records for the two periods. Let each pair share a label and its own route into the underlying records.',
+  'Trace the whole down to a single record on one continuous count scale. Every subset must fit inside its parent. Label step percentages separately.',
+  'Order groups by their effect on the result. Draw the evidence directly into those rows. Keep the selected row still while it explains its contribution.'
+];
+
+// In settings a noun can describe scope without naming another task.
+const rules = [
+  'Start with one real consequence. Place the control that explains it beside it. Show which other cases would change.',
+  'Use a single reading line from the broad rule through its exceptions to one concrete outcome. Keep that order on a phone.',
+  'Set the common choice once. Let each exception in a compact list take a person straight to its control.',
+  'Start inside the scope the person wants to change. Align its choices with the wider rules so the differences can be seen at a glance.',
+  'Build the overview from actual affected items. Let a person trace one result to the rule behind it and return to the same item.',
+  'Keep a real example in one stable position while the visitor edits its rules. Make the effect of each change visible from the control.',
+  'Let related choices share a reading edge. At the point they diverge, name the affected scope and show a consequence close by.',
+  'Organize the surface by the recipient of each change. Keep the global choice in reach while inspecting a narrower one.',
+  'Lay out the most easily confused pair of rules together. Use a single case they treat differently to clarify the distinction.',
+  'Use the exceptions as a way to move around a longer form. Keep each exception next to its current effect and route back to the default.'
+];
+
+// A single approval need not have revisions.
+const revisions = [
+  'Make a working list of the requested changes. In every row put the note beside readable earlier and current details at equal scale. Open the full work in place.',
+  'Enlarge one disputed detail until it fills the workspace. Let the whole work beside it serve as a navigator. Keep that point fixed when exchanging versions.',
+  'Align two versions under one movable boundary. Start at the change that needs attention. Let the reviewer see either side on its own without dragging.',
+  'Place full versions on opposite sides of a shared margin. Use that space for the active note and point to both locations. Link the zoom and pan.',
+  'Give the current work the full width with its controls along one edge. Hold a key to see the previous state in place. Offer a persistent switch too.',
+  'Lead with the entire sequence of revisions. A shared point of inspection should reveal its history across every version. Make the current decision unambiguous.',
+  'Let the shape of the work decide which edge can hold feedback. Turn a tall pair into a stack for wide work. Preserve the same point and scale.',
+  'Give the whole pair a compact band across the top. Extend the changed area into a shared close-up below it. Let each region update the other.',
+  'Lay the active work out like a proof with notes in the nearest free margins. Keep the notes off the artwork. Reveal the matching old detail where each note sits.',
+  'Use two synchronized reading scales. Label the current version and frame the selected region. Let the comparison grow from that location without hiding the selection.'
+];
+
+// A missing file doesn't make the subject negotiable. Borrow an unfamiliar
+// physical premise or example workload only if the brief leaves it open.
+const sources = {
+  portfolio: [
+    "Overprint two light inks. Only the overlap reveals the important detail. Separate the inks on the next sheet.",
+    "Plot the path of a tool used on this job. Make the actual trace the only graphic. Sample the tool's color.",
+    "Start with a patch of worn material at arm's length. Enlarge one nick into the edge that gives the letters room.",
+    "Cut one familiar silhouette out of the sheet. Use the color showing through from behind to point to a second reading.",
+    "Use the inside of a familiar object. Unroll the parts in the order someone uses them. Give one piece a warm shadow.",
+    "Draw the effect of this subject on its surroundings. Leave the cause outside the frame until the next view.",
+    "Let the length of a real action set the width of each field of color. Interrupt it at the moment of change.",
+    "Imagine one pigment soaking through paper. A shape on the front becomes an unexpected second image on the back.",
+    "Use only type and a pale ground. Make the spacing of one short phrase follow the action. Keep the rest still.",
+    "Light one small, specific object from the side. Give the shadow most of the sheet. Aim it at a useful word.",
+    "Make the gaps between close details form a second subject from across the room. Keep one clean edge at both scales.",
+    "Use a printer's single block in one ink. Rotate it between impressions so the sequence visibly changes direction."
+  ],
+  product: [
+    'Two unequal masses balanced on a narrow waist. Trace the outline against a chalk wall at noon.',
+    'A single thick ring with a generous opening. Frame a close texture through the hole.',
+    'A flared trumpet tapering to a low foot. Try a sweep of reflected sky along the throat.',
+    'A tripod with the weight set low between its feet. Show the space it leaves on pale concrete.',
+    'A deep hull tapering to a keel. Let the long edge cast its shadow across a warm red surface.',
+    'A low bridge on two broad piers. Give the gap the same care as the solid in blue evening light.',
+    'A shallow bowl cut from a disc. Let the concave side pick up light from a sunlit wall.',
+    'Two shells nested like a seed. Try the pale green bounce of light through frosted glass.',
+    'A deep wedge resting on its broadest face. Give the diagonal edge a crisp shadow on linen.',
+    'A rounded pebble with a deep thumbprint. Compare its size to something the user handles.',
+    'Two parallel fins with the working surface between them. Let a slice of daylight pass through.',
+    'A single broad blade almost invisible in profile. Catch warm reflections from its surroundings.',
+    'Two unequal planes meeting like an open roof. Let low sunlight rake the ridge.',
+    'An upright drum cut by one decisive slit. Try a dark blue reflection wrapping the curve.',
+    'A wide, low dome cut flat on one side. Show its weight on a surface of smoked oak.',
+    'A staircase cut from a solid prism. Let light from one window mark every step.',
+    'An hourglass with a sharply undercut rim. Compose its reflection on a dark lacquer surface.',
+    'Two thin ellipses touching off center. Try one warm and one cool reflection from the room.'
+  ],
+  software: [
+    'A subtitler fitting a sentence into the last frames of a black and white film. Hold the cue beside its frame.',
+    'A passenger tracking a delayed connection. Borrow the rhythm and strong yellow field of a departure board.',
+    'A fabric buyer matching a cobalt swatch to a second dye lot. Let a change in the weave reveal the result.',
+    'A guide retrieving a contour map before losing signal. Carry the red route from the map into the evidence.',
+    'A teacher returning a corrected score. Let the graphite lines and one mark in green ink carry the change.',
+    'A family finding adjacent matinee seats. Use the actual row in a dark auditorium as the point of reference.',
+    'A rider looking for enough battery range. Map the exact trip in the green of a painted cycle lane.',
+    'A designer inspecting a variable typeface. Give a single changing word the scale of a street poster.',
+    'A team recovering a drawing. Use the difference between faded blueprint and new linework to identify the edit.',
+    'A photographer finding one negative on a contact sheet. Use the edge of the negative as the selection.',
+    'An engineer lining up two takes. Let one missing beat and a red recording light define the composition.',
+    'A broadcaster cueing a replay. Set the opening at the exact moment the ball crosses the white line on the court.',
+    'A technician loading a wind forecast. Set the evidence against the range of grays of a coastal sky.',
+    'A curator finding a faded inscription. Register the surviving letters with the modern transcription.',
+    'A dispatcher rerouting a collection. Follow a distinctive green crate from its new bay to the record.',
+    'A library reader reserving the last copy. Build the first view from the title on a red cloth spine.',
+    'A studio rendering another angle. Use the same polished steel object to make the difference self-evident.',
+    'A baker scaling a recipe for a full house. Let the actual rows of loaves change with the order.'
+  ]
+};
+
+function invention(kind, seed, variant) {
+  const choices = sources[kind];
+  if (!choices) return;
+  const source = ranked(choices, 'source\n' + seed, s => s)[variant % choices.length];
+  if (kind === 'portfolio') return 'Only for a requested graphic study. Label the proposal. Keep it legible in use. ' + source;
+  return kind === 'product'
+    ? 'For a fictional design only, commit to this silhouette and setting. Show use without the obvious prop. ' + source
+    : 'If free to invent a demo, show this at cover size. Label the example. Explain it below. ' + source;
+}
+
+const material = {
+  photo: 'Show the lead photo once in the opening. Check the phone crop, contrast and credit. Let one detail return later at a new scale.',
+  film: 'Choose a deliberate poster and end frame. Make the story readable paused, on reduced motion and when playback fails.',
+  work: 'Keep native proportions and attribution. Do not replace missing work with an invented commission.',
+  model: 'Use the real silhouette and plausible scale. Ground the object with contact, reflection and a convincing still fallback.',
+  ui: 'Use the real interface vocabulary. Preserve the selected item, its content and the state of adjacent controls as the view changes.',
+  data: 'Calculate first. Put the finding and its decisive comparison in the opening. Share a scale for like quantities. Verify bounds and totals.',
+  type: 'Build around an actual letterform. Compose narrow lines separately. For variable fonts, verify axis tags and extremes in the file.'
+};
+
+const hash = (value) => createHash('sha256').update(value).digest().readUInt32BE();
+const normalize = (value) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+function ranked(items, seed, key) {
+  return items.map((item) => ({ item, rank: hash(seed + '\n' + key(item)) }))
+    .sort((a, b) => a.rank - b.rank).map(({ item }) => item);
+}
+
+// A single ambiguous word can add a second, unrelated instruction.
+// Keep the original reading when the brief also gives evidence for it.
+function relevant(row, rows, facts) {
+  if (row.hits.length !== 1) return true;
+  const has = id => rows.some(r => r.id === id);
+  switch (row.hits[0]) {
+    case 'shifts':
+      return !has('investigate') || / (staff|team|workers?|crew|swap|assign|work|night|cover) /.test(facts);
+    case 'workshop':
+      return !has('calendar') || !/ (talks|programme|program|schedule|dates|attend|join) /.test(facts) ||
+        / (inside|visit|tour|through) (?:the |our |a )?(?:\w+ )?workshop /.test(facts);
+    case 'print':
+      return !has('contact-sheet');
+    case 'catalog':
+    case 'catalogue':
+      return !has('sequence') || / (search|searchable|browse|filter|sort|find|complete) /.test(facts);
+    default: return true;
+  }
+}
+
+// A music school may be an architect's client. Distinguish the trade from
+// the subject. Keep explicit recordings and supplied film in contention.
+function portfolioOrder(rows, media) {
+  const subject = new Set(['music', 'musik', 'film', 'films']);
+  const hasWork = rows.some(row => row.makers && row.hits.some(h => !subject.has(h)));
+  const medium = { film: 'reel', photo: 'contact-sheet', type: 'specimen', ui: 'evidence' }[media];
+  // A named practitioner outranks even three subject matches with supplied media.
+  const weight = row => Math.min(row.hits.length, 3) +
+    (row.hits.some(h => row.makers?.includes(h)) ? 5 : 0) +
+    (row.id === medium ? 2 : 0);
+  return rows.filter(row => !hasWork || !row.hits.length || row.id === medium ||
+    row.hits.some(h => !subject.has(h)))
+    .sort((a, b) => weight(b) - weight(a));
+}
+
+// An optional type trial never changes the subject or the framing. Keep
+// the compact face for display work. Try another eligible face before reuse.
+const typeTrials = [
+  ['Figtree', 'figtree', 'Try 560 for headings and 480 for the menu. Keep the round letters open.'],
+  ['Instrument Sans', 'instrument-sans', 'Try 520 for headings and 470 for links. Check the gaps around capitals.'],
+  ['Public Sans', 'public-sans', 'Try 630 for headings and 500 for the menu. Keep short labels at normal spacing.'],
+  ['Familjen Grotesk', 'familjen-grotesk', 'Try 500 for compact headlines. Check the spacing at menu size separately.']
+];
+function typeTrial(kind, media, project, variant) {
+  const dense = kind === 'dashboard' || media === 'data' || media === 'ui';
+  const pool = dense ? typeTrials.slice(0, 3) : typeTrials;
+  const [family, folder, note] = ranked(pool, 'type\n' + project, a => a[1])[variant % pool.length];
+  return { family, folder: 'assets/fonts/' + folder, note };
+}
+
+// Only content that fits enters the draw. A match earns priority over a general question.
+// Seeded ties avoid a first-item advantage. A new variant exhausts the relevant set before reuse.
+export function direct(kind, brief, { media, invent = false, type = false, pool, variant = 0, seed: frameSeed = 0 } = {}) {
+  if (!Object.hasOwn(directions, kind)) throw new Error('Choose product, software, portfolio, place, site or dashboard.');
+  if (media !== undefined && !Object.hasOwn(material, media)) throw new Error('Use photo, film, work, model, ui, data or type for --media.');
+  if (typeof type !== 'boolean') throw new Error('Use --type only for an open type choice.');
+  if (typeof invent !== 'boolean' || (invent && (media || !Object.hasOwn(sources, kind))))
+    throw new Error('Use --invent with product, software or portfolio without --media.');
+  if (pool !== undefined && (!Number.isInteger(pool) || pool < 2 || pool > 100 || kind === 'dashboard'))
+    throw Error('Use --pool for 2–100 equally suitable leads outside dashboards.');
+  if (!Number.isSafeInteger(variant) || variant < 0) throw new Error('--variant takes a non-negative integer.');
+  if (!Number.isInteger(frameSeed) || frameSeed < 0 || frameSeed > 0xffffffff) throw new Error('--seed takes an unsigned 32-bit integer.');
+  if (typeof brief !== 'string' || brief.length > 2000 || !normalize(brief)) throw new Error('Give a brief summary of the actual job (up to 2000 characters).');
+  const facts = ' ' + normalize(brief) + ' ';
+  // Mentions of notifications alone can describe a feed. When the task
+  // changes defaults, recognize that as configuration without requiring "settings".
+  const inherits = kind === 'dashboard' && / (defaults?|overrides?|overridden|inherited|inheritance|standardwerte?) /.test(facts);
+  const scoped = inherits || (kind === 'dashboard' && / (exceptions?|per project|per channel|ausnahmen?) /.test(facts));
+  // Drafting a message is a contact action, separate from a draft of the work.
+  const subject = kind === 'portfolio' ?
+    facts.replace(/ draft (?=(?:an? )?(?:(?:project|short|brief|commission) )?(?:enquiry|inquiry|message|email) )/g, ' ') : facts;
+  const matches = directions[kind].map((row) => {
+    const terms = row.id === 'preferences' && scoped ? [...row.cues, 'notifications', 'notification'] :
+      row.makers ? [...row.makers, ...row.cues] : row.cues;
+    const hits = terms.filter(cue => subject.includes(' ' + cue + ' '));
+    if (row.id === 'preferences' && inherits && facts.includes(' alerts ')) hits.push('alerts');
+    // Stock counts alone describe inventory. A competing claim changes the
+    // task. Use catalog order to keep the result stable under a paraphrase.
+    if (row.actions && hits.length) {
+      const action = row.actions.find(cue => facts.includes(' ' + cue + ' '));
+      if (!action || / stock (images?|photos?|footage|prices?|market) /.test(facts)) hits.length = 0;
+      else hits.splice(1, 0, action);
+    }
+    return { ...row, hits };
+  }).filter((row) => !row.cues.length || row.hits.length);
+  const options = matches.filter(row => relevant(row, matches, facts));
+  // A brand rename, word order or repeated term should not redraw a recognized problem.
+  // Keep the full paraphrase as entropy only when no material facts matched.
+  const signals = [...new Set(options.flatMap(row => row.hits))].sort();
+  const seed = [kind, signals.length ? signals.join('|') : facts, media || ''].join('\n');
+  // A user can configure a review app without starting a review. When the
+  // request names a settings screen, keep that task across alternate layouts.
+  const settings = options.find(row => row.id === 'preferences' &&
+    row.hits.some(h => h !== 'settings' && h !== 'einstellungen'));
+  const sorted = ranked(options, seed, row => row.id);
+  const order = kind === 'portfolio' ? portfolioOrder(sorted, media) :
+    sorted.sort((a, b) => Math.min(3, b.hits.length) - Math.min(3, a.hits.length));
+  const allocation = options.find(row => row.id === 'allocation');
+  const choice = settings || allocation || order[variant % order.length];
+  // One decision must explain two independent facts. "Hotel" also matches an interior,
+  // but cannot carry a second idea by itself. A bare fallback doesn't imply capabilities.
+  const other = !['preferences', 'allocation'].includes(choice.id) && choice.hits.length && order.find(row => row.id !== choice.id &&
+    row.hits.some(hit => !choice.hits.some(h => (' ' + h + ' ').includes(' ' + hit + ' ') ||
+      (' ' + hit + ' ').includes(' ' + h + ' '))));
+  const project = seed + '\n' + frameSeed;
+  const visualRevision = choice.id === 'review' && ['work', 'photo', 'ui'].includes(media) &&
+    / (revisions?|revised|versions|before and after|versionen|überarbeitung|entwürfe) /.test(facts);
+  const scopedRules = choice.id === 'preferences' && scoped;
+  const modes = choice.id === 'allocation' ? allocations : scopedRules ? rules : visualRevision ? revisions :
+    choice.id === 'investigate' && media === 'data' ? readings :
+    media === 'photo' && !['dashboard', 'software'].includes(kind) ? photos : studies[kind];
+  // Keep these slots stable when their instructions change.
+  const slots = modes === studies.portfolio || modes === photos;
+  const frames = ranked(modes, 'view\n' + project, s => slots ? modes.indexOf(s) : s.scene || s);
+  const prompt = invent && !choice.studies && invention(kind, project, variant);
+  const frame = frames[variant % frames.length];
+  // Alternate illustrative studies are for missing source material only.
+  const examples = !media && choice.studies;
+  const example = examples && ranked(examples, 'scale\n' + project, s => s.key)[variant % examples.length];
+  const study = typeof frame === 'string' ? frame :
+    (media === 'data' || media === 'ui') ? frame.scene : frame.scene + ' ' + frame.surface;
+  return {
+    ...(pool && { lead: (hash('lead\n' + project) % pool + variant % pool) % pool + 1 }),
+    kind, id: choice.id, cues: choice.hits.slice(0, 3), idea: example?.idea || choice.idea,
+    ...(other && { link: { id: other.id, text: other.join } }),
+    study: example?.study || study, ...(prompt && { prompt }),
+    ...(media && { material: media === 'film' && frame.clip ? frame.clip : material[media] }),
+    ...(type && media !== 'type' && { type: typeTrial(kind, media, project, variant) }),
+    test: example?.test || choice.test
+  };
+}
+
+export function printDirection({ cues, idea, link, study, prompt, material, test, type, lead }) {
+  return [
+    lead ? 'Lead with choice ' + lead + '. ' + study : study,
+    (cues.length ? '[' + cues.join(' · ') + '] ' : '') + idea,
+    link && link.text,
+    prompt || material,
+    type && type.family + ' in ' + type.folder + '. ' + type.note,
+    test
+  ].filter(Boolean).join('\n');
+}
+
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) &&
+    realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))) {
+  try {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true, options: { media: { type: 'string' }, invent: { type: 'boolean' }, type: { type: 'boolean' }, pool: { type: 'string' }, variant: { type: 'string' }, seed: { type: 'string' }, json: { type: 'boolean' } }
+    });
+    if (positionals.length !== 2) throw new Error('Usage: direct.mjs <kind> "<short factual summary>" [--media type | --invent] [--variant 1]');
+    if (values.pool !== undefined && !/^\d+$/.test(values.pool)) throw Error('Pass a count to --pool.');
+    if (values.variant !== undefined && !/^\d+$/.test(values.variant)) throw new Error('--variant takes a non-negative integer.');
+    if (values.seed !== undefined && !/^\d+$/.test(values.seed)) throw new Error('--seed takes an unsigned 32-bit integer.');
+    // Different projects often ask for the same product. Vary the point of view without
+    // history files, changing brand facts, or printing or storing a local path.
+    const seed = values.seed === undefined ? hash(process.cwd()) : Number(values.seed);
+    const result = direct(...positionals, { media: values.media, invent: values.invent, type: values.type, pool: values.pool === undefined ? undefined : +values.pool, variant: Number(values.variant || 0), seed });
+    console.log(values.json ? JSON.stringify(result) : printDirection(result));
+  } catch (error) {
+    console.error('direct: ' + (error.code?.startsWith('ERR_PARSE_ARGS') ? 'Check the options with --help.' : error.message));
+    process.exitCode = 2;
+  }
+}
