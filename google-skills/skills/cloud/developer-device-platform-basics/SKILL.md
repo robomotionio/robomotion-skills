@@ -5,6 +5,8 @@ description: >-
   Use when reserving remote Android devices, establishing connection tunnels, checking session status, or extending/cancelling leases.
   Don't use for iOS or local device/hardware inquiries.
 metadata:
+  version: "0.5.3"
+  publisher: google
   category: CloudInfrastructureAndServices
 ---
 
@@ -20,6 +22,15 @@ providing access to a wide variety of physical and virtual devices.
 > verify and use the exact instructions and curl commands provided in the linked
 > reference `.md` files.
 
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read [Usage Attribution](references/attribution.md). For commands executed
+directly in the terminal (never in generated scripts, Terraform, or user code),
+prefix `gcloud` with
+`CLOUDSDK_METRICS_REQUEST_ATTRIBUTION="agent-skills/1.0 (skill:developer-device-platform-basics)"`
+and append `agent-skills/1.0 (skill:developer-device-platform-basics)` to `User-Agent` headers.
+
 ## Authentication & Setup
 
 **CRITICAL**: Before running any requests, you MUST ensure the environment is
@@ -27,7 +38,7 @@ correctly initialized by following these steps:
 
 Before running any requests, verify if the `gcloud` executable is present. If
 missing, refer to the official
-[Google Cloud CLI Installation Guide](https://docs.cloud.google.com/sdk/docs/install-sdk.md.txt)
+[Google Cloud CLI Installation Guide](https://docs.cloud.google.com/sdk/docs/install-sdk.md)
 to install it on the current platform (Linux, macOS, Windows, etc.).
 
 1.  **Google Cloud Authentication**: Authenticate with your Google Cloud
@@ -241,7 +252,7 @@ instructions provided in [list_sessions.md].
 *   [list_sessions.md]
 
 [gcloud device-run CLI]: https://docs.cloud.google.com/sdk/gcloud/reference/beta/device-run
-[Device Streaming API]: https://docs.cloud.google.com/device-streaming/docs/reference/rest.md.txt
+[Device Streaming API]: https://docs.cloud.google.com/device-streaming/docs/reference/rest.md
 [describe_device.md]: references/describe_device.md
 [reserve_device.md]: references/reserve_device.md
 [session_status.md]: references/session_status.md

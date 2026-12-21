@@ -1,6 +1,8 @@
 ---
 name: google-cloud-solution-rag-enterprise-search-gke-sqldb
 metadata:
+  version: "1.0.3"
+  publisher: google
   category: MultiProductSolutions
 description: >-
   Discovers requirements, and generates architectural, design, and deployment
@@ -19,6 +21,12 @@ and high-accuracy RAG-enabled conversational search solution for private
 enterprise content by using an AlloyDB database, Cloud Storage, and a Google
 Kubernetes Engine (GKE) cluster to host all the application components,
 including an open model and an open-source inference framework.
+
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read and follow the instructions in
+[Usage Attribution](references/attribution.md).
 
 ## Overview of the workflow
 
@@ -150,7 +158,7 @@ For each task in this phase, to ensure that the generated content aligns with
 the latest and official Google Cloud guidance, you must ground the generated
 content by using the following resources:
 *   Google Developer Knowledge MCP server:
-    https://developers.google.com/knowledge/mcp.md.txt
+    https://developers.google.com/knowledge/mcp.md
     *   Server: https://developerknowledge.googleapis.com/mcp
         *   Tools:
             *   `developerknowledge:search_documents`
@@ -159,7 +167,7 @@ content by using the following resources:
 *   Relevant skills from https://github.com/google/skills
 *   Official Google Cloud documentation, including the following:
     *   **Primary architecture reference**:
-        https://docs.cloud.google.com/architecture/rag-capable-gen-ai-app-using-gke.md.txt
+        https://docs.cloud.google.com/architecture/rag-capable-gen-ai-app-using-gke.md
     *   **Architecture guidance and decision-making guides**:
         -   `references/product-selection-recommendations.md`
         -   `references/design-recommendations.md`
