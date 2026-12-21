@@ -55,7 +55,7 @@ Create `IMAAdDisplayContainer` object using the `videoView` containing the
 player.
 
 ```swift
-adDisplayContainer = IMAAdDisplayContainer(adContainer: videoView)
+adDisplayContainer = IMAAdDisplayContainer(adContainer: videoView, viewController: self)
 ```
 
 Create `IMAAVPlayerVideoDisplay` with the `AVPlayer` instance so that the IMA
@@ -111,7 +111,7 @@ Provide the following parameters:
 *   **<VIDEO_ID_PLACEHOLDER>**: The video ID in the CMS.
 
 For testing purposes, use values of DAI sample streams from
-https://developers.google.com/ad-manager/dynamic-ad-insertion/streams.md.txt?utm_source=agent-skills&utm_medium=content&utm_campaign=adr-ss-ai&utm_content=ima-dai-sdk
+https://developers.google.com/ad-manager/dynamic-ad-insertion/streams.md?utm_source=agent-skills&utm_medium=content&utm_campaign=adr-ss-ai&utm_content=ima-dai-sdk
 
 ## Listen to Stream Load Events
 
@@ -120,7 +120,8 @@ Implement `IMAAdsLoaderDelegate` to handle stream initialization or failure:
 ```swift
 func adsLoader(_ loader: IMAAdsLoader, adsLoadedWith adsLoadedData: IMAAdsLoadedData) {
   print("DAI session ID: \(adsLoadedData.streamManager!.streamId!)")
-  adsLoadedData.streamManager.initialize(with: nil)
+  streamManager = adsLoadedData.streamManager!
+  streamManager!.initialize(with: nil)
 }
 
 func adsLoader(_ loader: IMAAdsLoader, failedWith adErrorData: IMAAdLoadingErrorData) {

@@ -1,6 +1,8 @@
 ---
 name: cloud-monitoring-list-time-series-request
 metadata:
+  version: "1.0.3"
+  publisher: google
   category: CloudObservabilityAndMonitoring
 description: >-
   Generates valid Cloud Monitoring ListTimeSeries requests and aggregation
@@ -15,6 +17,15 @@ description: >-
 Use this skill to translate any Cloud Monitoring metric descriptor into valid,
 production-ready `ListTimeSeries` REST API query parameters (`name`, `filter`,
 `interval.startTime`, `interval.endTime`, `aggregation.*`, `view`).
+
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read [Usage Attribution](references/attribution.md). For commands executed
+directly in the terminal (never in generated scripts, Terraform, or user code),
+prefix `gcloud` with
+`CLOUDSDK_METRICS_REQUEST_ATTRIBUTION="agent-skills/1.0 (skill:cloud-monitoring-list-time-series-request)"`
+and append `agent-skills/1.0 (skill:cloud-monitoring-list-time-series-request)` to `User-Agent` headers.
 
 ## CRITICAL RULES
 
@@ -210,6 +221,6 @@ If the `list_timeseries` tool is unavailable, fall back to a direct API call.
 ## References
 
 *   [Cloud Monitoring ListTimeSeries Basic Aggregations Reference](references/basic_aggregations.md)
-*   [Cloud Monitoring Monitored Resource Types Reference](https://docs.cloud.google.com/monitoring/api/resources.md.txt)
-*   [Cloud Monitoring Filter Syntax](https://docs.cloud.google.com/monitoring/api/v3/filters.md.txt)
-*   [Cloud Monitoring REST API Reference: projects.timeSeries.list](https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list.md.txt)
+*   [Cloud Monitoring Monitored Resource Types Reference](https://docs.cloud.google.com/monitoring/api/resources.md)
+*   [Cloud Monitoring Filter Syntax](https://docs.cloud.google.com/monitoring/api/v3/filters.md)
+*   [Cloud Monitoring REST API Reference: projects.timeSeries.list](https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list.md)

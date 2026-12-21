@@ -1,6 +1,8 @@
 ---
 name: google-analytics-admin-api-basics
 metadata:
+  version: "1.0.2"
+  publisher: google
   category: GoogleAnalytics
 description: >-
   Manages Google Analytics account and property settings, enables the Analytics Admin API via the Cloud CLI, lists accounts and properties, and manages data streams, custom dimensions, conversion events, and integrations. Use when you need to programmatically configure Google Analytics accounts, provision properties, manage data retention, configure Measurement Protocol secrets, or manage Firebase and Google Ads links.
@@ -60,7 +62,7 @@ automatically authenticate your requests.*
 You can use the Google Analytics Admin API to:
 
 *   Run Data Access reports (see
-    https://developers.google.com/analytics/devguides/config/admin/v1/access-api.md.txt
+    https://developers.google.com/analytics/devguides/config/admin/v1/access-api.md
     for more info)
 *   Create Account summaries
 *   Manage accounts

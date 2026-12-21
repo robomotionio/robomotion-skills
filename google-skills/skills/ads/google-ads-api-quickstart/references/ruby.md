@@ -3,7 +3,8 @@
 This guide outlines how to configure, install, and write your first Google Ads API call using Ruby.
 
 ## Prerequisites
-* Ruby: Dynamic lookup required from [Supported Client Library Versions](https://developers.google.com/google-ads/api/docs/client-libs.md.txt#supported_api_versions)
+
+* Ruby: Dynamic lookup required from [Supported Client Library Versions](https://developers.google.com/google-ads/api/docs/client-libs.md#supported_api_versions)
 * Package manager: RubyGems
 
 ## Step 1: Installation
@@ -28,7 +29,7 @@ Create your configuration file named `google_ads_config.rb`. For self-contained 
 ```ruby
 # google_ads_config.rb
 Google::Ads::GoogleAds::Config.new do |c|
-  c.developer_token = 'INSERT_DEVELOPER_TOKEN_HERE'
+  # developer_token is no longer required (developer tokens were sunset on September 9, 2026).
   c.client_id = 'INSERT_OAUTH2_CLIENT_ID_HERE'
   c.client_secret = 'INSERT_OAUTH2_CLIENT_SECRET_HERE'
   c.refresh_token = 'INSERT_OAUTH2_REFRESH_TOKEN_HERE'
