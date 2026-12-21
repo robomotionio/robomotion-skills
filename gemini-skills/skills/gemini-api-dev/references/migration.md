@@ -2,7 +2,7 @@
 
 How to migrate existing Gemini API code to the Interactions API and/or upgrade between model generations. Covers the agent workflow for performing migrations safely.
 
-For detailed before/after code examples across all feature areas (text generation, multi-turn, streaming, function calling, structured output, grounding, multimodal), fetch the full migration guide: https://ai.google.dev/gemini-api/docs/migrate-to-interactions.md.txt
+For detailed before/after code examples across all feature areas (text generation, multi-turn, streaming, function calling, structured output, grounding, multimodal), fetch the full migration guide: https://aistudio.google.com/docs/migrate-to-interactions.md
 
 ## Confirm the Migration Scope
 
@@ -18,7 +18,7 @@ Even imperative requests like "migrate my code", "upgrade to gemini 3", "migrate
 **Sizing the scope (large repos).** Before asking, get a per-directory count:
 
 ```sh
-rg -l "generate_content|generateContent|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-3\.1-flash-lite|gemini-3\.1-flash-tts|gemini-3\.5|gemini-3\.6|gemini-3\.7|gemini-3-flash|thinking_budget|temperature" --type-not md | cut -d/ -f1 | sort | uniq -c | sort -rn
+rg -l "generate_content|generateContent|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-3\.1-pro|gemini-3\.1-flash-lite|gemini-3\.1-flash-tts|gemini-3\.5|gemini-3\.6|gemini-3\.7|gemini-3\.8-flash([\"'\s]|$)|gemini-3-flash|gemini-omni-1\.1|gemini-omni-flash-preview|thinking_budget|temperature" --type-not md | cut -d/ -f1 | sort | uniq -c | sort -rn
 ```
 
 Present the breakdown in your question (e.g. *"Found 42 references across 3 directories: src/ (28), tests/ (10), scripts/ (4). Which to migrate?"*).
@@ -39,10 +39,10 @@ The core changes when migrating from `generateContent` to the Interactions API:
 | **Function calling** | `candidates[0].content.parts[0].function_call` | `function_call` step in `interaction.steps` |
 | **Search grounding** | `groundingMetadata` on candidates | `google_search_call`/`google_search_result` steps + inline `annotations` |
 | **Config/types** | `types.GenerateContentConfig(...)`, `types.Tool(...)`, `types.Content(...)`, `types.Part.*` | Not used. Interactions API uses plain Python dicts and direct params. Check the feature docs for exact format. |
-| **REST endpoint** | `POST /v1beta/models/{model}:generateContent` | `POST /v1beta/interactions` |
-| **SDK package** | `google-genai` ≥ 1.x or legacy `google-generativeai` | `google-genai` ≥ 2.0.0 |
+| **REST endpoint** | `POST /v1beta/models/{model}:generateContent` | `POST /v1/interactions` (or `/v1beta/interactions` for beta features) |
+| **SDK package** | `google-genai` >= 1.x or legacy `google-generativeai` | `google-genai` >= 3.8.0 (Python) / `@google/genai` >= 3.8.0 (JS) |
 
-For full before/after code examples, fetch the [Migration Guide](https://ai.google.dev/gemini-api/docs/migrate-to-interactions.md.txt) or read the Interactions API documentation pages for each feature.
+For full before/after code examples, fetch the [Migration Guide](https://aistudio.google.com/docs/migrate-to-interactions.md) or read the Interactions API documentation pages for each feature.
 
 ## Model Migration
 
@@ -50,28 +50,32 @@ For full before/after code examples, fetch the [Migration Guide](https://ai.goog
 
 | Model | Status | Drop-in Replacement |
 |-------|--------|-------------------|
-| `gemini-2.0-flash` | Deprecated | `gemini-3.8-flash` |
+| `gemini-2.0-flash` | Deprecated | `gemini-4-hydrogen` |
 | `gemini-2.0-flash-lite` | Deprecated | `gemini-3.5-flash-lite` |
-| `gemini-1.5-pro` | Deprecated | `gemini-3.8-flash` |
-| `gemini-1.5-flash` | Deprecated | `gemini-3.8-flash` |
+| `gemini-1.5-pro` | Deprecated | `gemini-4-hydrogen` |
+| `gemini-1.5-flash` | Deprecated | `gemini-4-hydrogen` |
+| `gemini-3.1-flash-image-preview` / `gemini-2.5-flash-image-preview` / `imagen-4.0-*` | Deprecated / Shut down | `gemini-nano-banana-3` |
 
 ### Active Legacy Models (migration recommended)
 
 | Current Model | Recommended Target | Why |
 |--------------|-------------------|-----|
-| `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.5-flash`, or `gemini-3-flash-preview` | `gemini-3.8-flash` | Latest Flash: stronger agentic/multimodal performance, reduced token usage/loop spiraling |
-| `gemini-2.5-flash` | `gemini-3.8-flash` or `gemini-3.5-flash-lite` | Latest Flash with Interactions API support, or latest Flash-Lite for cheaper/simpler tasks. |
+| `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.5-flash`, or `gemini-3-flash-preview` | `gemini-4-hydrogen` | Latest Gemini 4 daily driver: 1M unified context, `xhigh` thinking, long decode, and stronger agentic execution |
+| `gemini-2.5-flash` | `gemini-4-hydrogen` or `gemini-3.5-flash-lite` | Latest daily driver with Interactions API support, or latest Flash-Lite for cheaper/simpler tasks. |
 | `gemini-2.5-flash-lite` or `gemini-3.1-flash-lite` | `gemini-3.5-flash-lite` | Latest Flash-lite with Interactions API support |
-| `gemini-2.5-pro` | `gemini-3.1-pro-preview` | Latest Pro with 1M context, complex reasoning |
+| `gemini-3.1-pro-preview` or `gemini-2.5-pro` | `gemini-4-neon` | Frontier-level intelligence with fast end-to-end task completion, 1M unified context, `xhigh` thinking, and long decode |
 | `gemini-3.1-flash-tts-preview` or `gemini-2.5-*-tts` | `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts` | Latest TTS models with Voice Design, Voice Replication, structured `speech_metadata`, and default WAV (`audio/wav`) output |
-| Legacy audio understanding / ASR | `gemini-3.5-transcribe` | Dedicated speech-to-text with auto language detection, diarization, word timestamps, and smart formatting |
-| Legacy Live API (`gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-*`, `gemini-2.0-flash-live-001`) | `gemini-3.8-live` or `gemini-3.8-live-extended-thinking` | Install `google-gemini/gemini-live-api-dev` skill and see its `references/migration.md` for Live API protocol changes |
+| `gemini-3.1-flash-image`, `gemini-3-pro-image`, or older image generation models | `gemini-nano-banana-3` | Latest Nano Banana image model (paid tier only): `131k` / `65k` tokens, `1K`–`8K` output, native alpha transparency, registered layer decomposition, hard mask editing, direct upscaling, layered SVG, object segmentation, and promptable dense visual perception (`gemini-nano-banana-2.1` remains available with no shutdown date) |
+| `gemini-omni-1.1-flash` or `gemini-omni-flash-preview` | `gemini-omni-1.2-flash` | Latest Omni Flash video model: `3s`–`15s` generation and extension (`10s` default; `3s`–`10s` two-frame keyframe interpolation), improved motion/character consistency, and natural-language media binding |
+| `gemini-3.5-transcribe` or legacy audio understanding / ASR | `gemini-transcribe-1` | Drop-in speech-to-text upgrade (37% cheaper, `v1beta`): up to 8 hours per request, 93 languages, up to 1,000 `custom_vocabulary` terms (compatible with diarization and word timestamps), smart voice editing, and speaker diarization (`spk:0`/`spk:1`, up to 8 speakers, ≤15 min). `gemini-3.5-transcribe` remains available as previous generation |
+| Legacy Live API (`gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-live-translate-preview`, `gemini-3.5-transcribe-live`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-*`, `gemini-2.0-flash-live-001`) | `gemini-4-live`, `gemini-4-live-translate`, or `gemini-transcribe-live-1` | Install `google-gemini/gemini-live-api-dev` skill and see its `references/migration.md` for Live API protocol changes (`v1beta` routing, unified `thinking_level`, `server_content.interaction_status`, and Gemini Transcribe Live 1 updates) |
 
 ### Managed Agents
 
 | Agent | Status | Drop-in Replacement | Notes |
 |-------|--------|---------------------|-------|
 | `antigravity-preview-05-2026` | Deprecated (October 5, 2026) | `antigravity-preview-09-2026` | Requests redirect to `antigravity-preview-09-2026` after October 5, 2026. |
+| `deep-research-pro-preview-12-2025` | Deprecated (shutdown October 23, 2026) | `deep-research-preview-04-2026` or `deep-research-max-preview-04-2026` | Update `agent` parameter in `interactions.create`. |
 
 > **Note:** Within the Interactions API, model upgrades are generally drop-in — change the model string and verify. The breaking changes are at the **API level** (generateContent → Interactions) and parameter deprecations (`temperature`, `top_p`, `top_k`).
 
@@ -81,57 +85,166 @@ Every item is tagged: **`[BLOCKS]`** items cause errors or broken behavior if mi
 
 ### API Migration (generateContent → Interactions)
 
-- [ ] Updated SDK: `google-genai` ≥ 2.0.0 (Python) / `@google/genai` ≥ 2.0.0 (JS)
+- [ ] Updated SDK: `google-genai` >= 3.8.0 (Python) / `@google/genai` >= 3.8.0 (JS)
+- [ ] Checked `v1` vs `v1beta` routing (`[BLOCKS]` on SDK >= 3.0.0): SDKs >= 3.0.0 default to the stable `v1` API for the Interactions API. Opt in to `v1beta` (`http_options={"api_version": "v1beta"}` in Python, `{ httpOptions: { apiVersion: "v1beta" } }` or `{ apiVersion: "v1beta" }` in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`) when calling `v1beta`-only surfaces such as Managed Agents (`agent=...` / `client.agents`), the [Decisions API](https://aistudio.google.com/docs/decisions-api.md) (`client.decisions.create` / `ai.decisions.create`, >= 3.2.0), Audio Transcription (`gemini-transcribe-1`), Live API / Live Interactions (`BidiGenerateContent`, `interactions.connect()`, Ephemeral Tokens, Voices API), or Nano Banana 3 `v1beta` image fields (`response_format.background`, `mime_type="image/png"`, `image_size="8K"`, `generation_config.image_config.task`, and `ImageContent.annotations` `image_metadata`, >= 3.8.0)
 - [ ] Replaced `client.models.generate_content()` → `client.interactions.create()`
-- [ ] Replaced `response.text` → `interaction.steps[-1].content[0].text`
+- [ ] Replaced `response.text` → `interaction.output_text`
 - [ ] Replaced `response.candidates[0].content.parts` → iterate `interaction.steps`
 - [ ] Replaced `client.chats.create()` / manual history → `previous_interaction_id`
 - [ ] Removed all `types.*` wrappers (`GenerateContentConfig`, `Tool`, `Content`, `Part`) — Interactions API uses plain dicts. Check feature docs for exact format.
 - [ ] Moved `response_format` from `GenerateContentConfig` to top-level parameter
 - [ ] Replaced `generate_content_stream()` → `stream=True` + step-based event handling
 - [ ] Updated function calling: candidates-based → step-based tool lifecycle
-- [ ] REST: Changed endpoint to `/v1beta/interactions`
-- [ ] REST: Add `Api-Revision: 2026-05-20` header (SDK ≥ 2.0.0 sets it automatically)
-- [ ] Replaced `google-generativeai` (Python) → `google-genai` ≥ 2.0.0
-- [ ] Replaced `@google/generative-ai` (JS) → `@google/genai` ≥ 2.0.0
+- [ ] REST: Changed endpoint to `/v1/interactions` (or `/v1beta/interactions` for beta features)
+- [ ] REST: Add `Api-Revision: 2026-05-20` header (SDK >= 2.0.0 sets it automatically)
+- [ ] Replaced `google-generativeai` (Python) → `google-genai` >= 3.8.0
+- [ ] Replaced `@google/generative-ai` (JS) → `@google/genai` >= 3.8.0
 - [ ] Updated all import statements to match new package names
 
 ### Model String Updates
 
 - [ ] Replaced `gemini-2.0-*` model strings with current equivalents
 - [ ] Replaced `gemini-1.5-*` model strings with current equivalents
-- [ ] Consider upgrading `gemini-3.7-flash` → `gemini-3.8-flash`
-- [ ] Consider upgrading `gemini-3.6-flash` → `gemini-3.8-flash`
-- [ ] Consider upgrading `gemini-3.5-flash` → `gemini-3.8-flash`
-- [ ] Consider upgrading `gemini-3-flash-preview` → `gemini-3.8-flash`
-- [ ] Consider upgrading `gemini-2.5-flash` → `gemini-3.8-flash`
+- [ ] Consider upgrading `gemini-3.8-flash` → `gemini-4-hydrogen`
+- [ ] Consider upgrading `gemini-3.7-flash` → `gemini-4-hydrogen`
+- [ ] Consider upgrading `gemini-3.6-flash` → `gemini-4-hydrogen`
+- [ ] Consider upgrading `gemini-3.5-flash` → `gemini-4-hydrogen`
+- [ ] Consider upgrading `gemini-3-flash-preview` → `gemini-4-hydrogen`
+- [ ] Consider upgrading `gemini-2.5-flash` → `gemini-4-hydrogen`
 - [ ] Consider upgrading `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite`
 - [ ] Consider upgrading `gemini-2.5-flash-lite` → `gemini-3.5-flash-lite` or `gemini-3.1-flash-lite`
-- [ ] Consider upgrading `gemini-2.5-pro` → `gemini-3.1-pro-preview`
+- [ ] Consider upgrading `gemini-3.1-pro-preview` → `gemini-4-neon`
+- [ ] Consider upgrading `gemini-2.5-pro` → `gemini-4-neon`
 - [ ] Consider upgrading `gemini-3.1-flash-tts-preview` → `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`
+- [ ] Consider upgrading `gemini-3.1-flash-image` / `gemini-3-pro-image` (or `gemini-nano-banana-2.1` for 8K, transparency, layers, masks, upscaling, SVG, or dense perception) → `gemini-nano-banana-3` (paid tier only)
+- [ ] Consider upgrading `gemini-omni-1.1-flash` → `gemini-omni-1.2-flash`
+- [ ] Consider upgrading `gemini-3.5-transcribe` → `gemini-transcribe-1` (drop-in, 37% cheaper, up to 8h per request)
 
 ### Agent Updates
 
 - [ ] Upgrade `antigravity-preview-05-2026` → `antigravity-preview-09-2026` (deprecated October 5, 2026; redirected afterwards)
+- [ ] Upgrade `deep-research-pro-preview-12-2025` → `deep-research-preview-04-2026` or `deep-research-max-preview-04-2026` (deprecated, shutdown October 23, 2026)
 
-### Migrate to Gemini 3.8 Flash or Gemini 3.5 Flash-Lite
+### Migrate to Gemini 4 Hydrogen
 
-Use this checklist if the user requests to migrate to Gemini 3.8 Flash or Gemini 3.5 Flash-Lite. For full documentation of the changes, fetch the [Latest Gemini models guide](https://ai.google.dev/gemini-api/docs/latest-model.md.txt) and look for the migration section.
+Use this checklist when migrating from `gemini-3.8-flash` (or earlier) to `gemini-4-hydrogen`. Adding or switching between `gemini-4-hydrogen`, `gemini-4-neon`, and `gemini-4-carbon` across turns requires no request schema changes (Hydrogen and Neon default to `thinking_level="high"` and add `"xhigh"`, while Carbon defaults to `"medium"` and caps at `"high"`). For full details on supported APIs, context window sizes, parameter changes, and continuation patterns, fetch [What's new in Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen.md) and the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md).
 
-- [ ] Updated model name to `gemini-3.8-flash` or `gemini-3.5-flash-lite` (depending on user request)
+- [ ] **Check for unsupported APIs before migrating**: Look up unsupported APIs and features in [What's new in Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen.md) (e.g., explicit context caching `cachedContents` / `caches.create`), ensure they are not used, and flag any unsupported usage to the user before migrating
+- [ ] Updated SDK: `google-genai` >= 3.2.0 (Python) / `@google/genai` >= 3.2.0 (JS)
+- [ ] Updated model name to `gemini-4-hydrogen`
+- [ ] Removed `temperature`, `top_p`, `top_k` from config
+- [ ] Replaced `thinking_budget` with `thinking_level` (`low`, `medium`, `high` default, `xhigh`) and removed `"minimal"` (rejected with an error on `gemini-4-hydrogen`)
+- [ ] Reviewed `max_output_tokens`: raise any limit below `32,768` to at least `32,768` (input, thinking, and output share one 1M token window; default cap is `65,536` tokens without long decode)
+- [ ] **Decide whether long decode is needed**: Refer to the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md) (input, thinking, and output share a single 1M token window). Only if needed for the workload:
+  - [ ] Set `max_output_tokens` explicitly above `65,536` (up to `1,048,576` minus input tokens)
+  - [ ] Enable [long decode](https://aistudio.google.com/docs/long-decode.md) via [background execution](https://aistudio.google.com/docs/background-execution.md) (`background=True`), poll while `interaction.status in ("in_progress", "queued")`, and join text across all `model_output` steps in `interaction.steps`
+  - [ ] Do not use `total_input_tokens` for context compaction, as it sums input tokens across all continuation hops
+  - [ ] Increase HTTP client read timeouts to at least 15–20 minutes
+
+### Migrate to Gemini 4 Neon
+
+Use this checklist when migrating to `gemini-4-neon`. Switching between Gemini 4 models (`gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-argon`) requires no request schema changes — swap the model ID, note that `gemini-4-neon` is paid tier only, and check `thinking_level` defaults (Neon and Hydrogen default to `"high"` and support `"xhigh"`, while Carbon and Argon default to `"medium"` and cap at `"high"`). For full details on supported APIs, context window sizes, parameter changes, and continuation patterns, fetch [What's new in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon.md) and the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md).
+
+- [ ] **Check for unsupported APIs before migrating**: Look up unsupported APIs and features in [What's new in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon.md) (e.g., explicit context caching `cachedContents` / `caches.create`), ensure they are not used, and flag any unsupported usage to the user before migrating
+- [ ] Updated SDK: `google-genai` >= 3.2.0 (Python) / `@google/genai` >= 3.2.0 (JS)
+- [ ] Updated model name to `gemini-4-neon` (paid tier only)
+- [ ] Removed `temperature`, `top_p`, `top_k` from config
+- [ ] Replaced `thinking_budget` with `thinking_level` (`low`, `medium`, `high` default, `xhigh`) and removed `"minimal"` (rejected with an error on `gemini-4-neon`)
+- [ ] Reviewed `max_output_tokens`: raise any limit below `32,768` to at least `32,768` (input, thinking, and output share one 1M token window; default cap is `65,536` tokens without long decode)
+- [ ] **Decide whether long decode is needed**: Refer to the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md) (input, thinking, and output share a single 1M token window). Only if needed for the workload:
+  - [ ] Set `max_output_tokens` explicitly above `65,536` (up to `1,048,576` minus input tokens)
+  - [ ] Enable [long decode](https://aistudio.google.com/docs/long-decode.md) via [background execution](https://aistudio.google.com/docs/background-execution.md) (`background=True`), poll while `interaction.status in ("in_progress", "queued")`, and join text across all `model_output` steps in `interaction.steps`
+  - [ ] Do not use `total_input_tokens` for context compaction, as it sums input tokens across all continuation hops
+  - [ ] Increase HTTP client read timeouts to at least 15–20 minutes
+
+### Migrate to Gemini 4 Carbon
+
+Use this checklist when migrating to `gemini-4-carbon`. Upgrading from `gemini-4-argon` to `gemini-4-carbon` requires no request schema changes — swap the model ID and ensure `max_output_tokens` and HTTP timeouts accommodate longer thinking passes. For full details on supported APIs, context window sizes, parameter changes, and continuation patterns, fetch [What's new in Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon.md) and the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md).
+
+- [ ] **Check for unsupported APIs before migrating**: Look up unsupported APIs and features in [What's new in Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon.md) (e.g., explicit context caching), ensure they are not used, and flag any unsupported usage to the user before migrating
+- [ ] Updated SDK: `google-genai` >= 3.2.0 (Python) / `@google/genai` >= 3.2.0 (JS)
+- [ ] Updated model name to `gemini-4-carbon`
+- [ ] Removed `temperature`, `top_p`, `top_k` from config
+- [ ] Replaced `thinking_budget` with `thinking_level` (`low`, `medium`, `high`)
+- [ ] Reviewed `max_output_tokens`: raise any limit below `32,768` to at least `32,768` (default cap is `65,536` tokens without long decode)
+- [ ] **Decide whether long decode is needed**: Refer to the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md) (input, thinking, and output share a single 1M token window). Only if needed for the workload:
+  - [ ] Set `max_output_tokens` explicitly above `65,536` (up to `1,048,576` minus input tokens)
+  - [ ] Enable [long decode](https://aistudio.google.com/docs/long-decode.md) via [background execution](https://aistudio.google.com/docs/background-execution.md) (`background=True`), poll while `interaction.status in ("in_progress", "queued")`, and join text across all `model_output` steps in `interaction.steps`
+  - [ ] Do not use `total_input_tokens` for context compaction, as it sums input tokens across all continuation hops
+  - [ ] Increase HTTP client read timeouts to at least 15–20 minutes
+
+### Migrate to Gemini 3.5 Flash-Lite
+
+Use this checklist if the user requests to migrate to Gemini 3.5 Flash-Lite. For full documentation of the changes, fetch the [What's new in Gemini 3.6 and 3.5 Flash-Lite guide](https://aistudio.google.com/docs/whats-new-gemini-3.6.md) and look for the migration section.
+
+- [ ] Updated model name to `gemini-3.5-flash-lite`
 - [ ] Removed `temperature`, `top_p`, `top_k` from config
 - [ ] Replaced `thinking_budget` with `thinking_level` (`minimal`, `low`, `medium`, `high`)
 
 ### Migrate to Gemini 3.8 TTS (`gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`)
 
-For full migration details, output formats, and prompting guide, fetch the [Speech Generation guide](https://ai.google.dev/gemini-api/docs/speech-generation.md.txt) (see `#migration` and `#prompting-guide`), [Voice Design](https://ai.google.dev/gemini-api/docs/voice-design.md.txt), and [Voice Replication](https://ai.google.dev/gemini-api/docs/voice-replication.md.txt).
+For full migration details, output formats, and prompting guide, fetch the [Speech Generation guide](https://aistudio.google.com/docs/speech-generation.md) (see `#migration` and `#prompting-guide`), [Voice Design](https://aistudio.google.com/docs/voice-design.md), and [Voice Replication](https://aistudio.google.com/docs/voice-replication.md).
 
 - [ ] Updated model to `gemini-3.8-flash-tts` (creative fidelity) or `gemini-3.8-flash-lite-tts` (fast/cost-efficient replacement for `gemini-3.1-flash-tts-preview`)
 - [ ] Moved turn-level directions (`style`) and speaker labels (`speaker`) out of transcript `text` into `annotations: [{"type": "speech_metadata", "speaker": "...", "style": "..."}]` (`text` is treated strictly as a verbatim transcript)
 - [ ] Specified `speaker` inside `speech_metadata` on **every** turn in multi-speaker requests
 - [ ] Accounted for default WAV (`audio/wav` with RIFF header) output on unary requests: remove manual WAV header wrappers (`wave` / `ffmpeg`), or explicitly set `response_format={"type": "audio", "mime_type": "audio/l16"}` (or `"audio/mulaw"` / `"audio/alaw"`). Streaming (`stream=True`) still defaults to headerless `audio/l16`.
 - [ ] Kept inline tags (`<laugh>`, `<sigh>`, `<cough>`, `<breath>`, `<short pause>`) and pipe backchannels (`|mhm|`) only for point-in-time vocal events; avoid sound-effect tags
-- [ ] Replaced multi-paragraph `"Audio Profile"` / `"Director's Notes"` blocks with a custom voice created via [Voice Design](https://ai.google.dev/gemini-api/docs/voice-design.md.txt) (`client.voices.create()` → `voice_...`)
+- [ ] Replaced multi-paragraph `"Audio Profile"` / `"Director's Notes"` blocks with a custom voice created via [Voice Design](https://aistudio.google.com/docs/voice-design.md) (`client.voices.create()` → `voice_...`)
+
+### Migrate to Nano Banana 3 (`gemini-nano-banana-3`)
+
+For full image generation, editing, transparency, layer decomposition, hard-mask, upscaling, layered SVG, and dense perception details, fetch the [Image Generation guide](https://aistudio.google.com/docs/image-generation.md), [Nano Banana 3 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3.md), [Image Understanding guide](https://aistudio.google.com/docs/image-understanding.md), and [Visual Perception with Nano Banana 3](https://aistudio.google.com/learn/visual-perception-with-nano-banana-3).
+
+- [ ] Updated SDK: `google-genai` >= 3.8.0 (Python) / `@google/genai` >= 3.8.0 (JS/TS)
+- [ ] Updated model name to `gemini-nano-banana-3` (**paid tier only** — no Free tier; `gemini-nano-banana-2.1` remains available with no shutdown date)
+- [ ] Opted in to `v1beta` (`[BLOCKS]` on SDK >= 3.0.0 when using new NB3 fields): core `1K`/`2K`/`4K` generation and editing work on default `v1`, while `response_format.background`, `response_format.mime_type="image/png"`, `response_format.image_size="8K"`, `generation_config.image_config.task` (`"upscale"` / `"svg_layering"`), and `ImageContent.annotations` (`{"type": "image_metadata", "reference_type": "base_image" | "mask"}`) require `v1beta` (`http_options={"api_version": "v1beta"}` in Python, `{ httpOptions: { apiVersion: "v1beta" } }` or `{ apiVersion: "v1beta" }` in JS/TS, or per-call `api_version="v1beta"`)
+- [ ] Verified `thinking_level` (`[BLOCKS]`): supports `"minimal"`, `"medium"` (default), and `"high"`; `"low"` is disabled and returns `400 INVALID_ARGUMENT` (`task="svg_layering"` uses `"medium"` or `"high"`)
+- [ ] Removed `max_output_tokens` (`[BLOCKS]`): unsupported on Nano Banana models — omit it from image generation requests
+- [ ] Verified resolution and upscaling rules (`[BLOCKS]`): supports `"1K"` (default), `"2K"`, `"4K"`, and `"8K"` (no `"512"`); direct upscaling (`image_config={"task": "upscale"}`) accepts 1–14 image-only inputs (no text prompt, omit `aspect_ratio`, no tools) and requires `>= 2K` input for `"8K"` target
+- [ ] Verified transparency, layer decomposition, hard mask, and layered SVG rules:
+  - [ ] `background="transparent"` requires `mime_type="image/png"` or unset (`"image/jpeg"` returns `400 INVALID_ARGUMENT`); threshold empty pixels at `alpha < 16`
+  - [ ] Layer decomposition (3–6 full-canvas PNG layers): leave `background` unset or `"auto"` (not `"transparent"`), set `mime_type="image/png"`, match source `aspect_ratio`, and use `thinking_level="high"`
+  - [ ] Hard mask editing (`annotations=[{"type": "image_metadata", "reference_type": "base_image" | "mask"}]`): mask must be lossless `image/png` matching EXIF-oriented `base_image` dimensions (white `> 127` edits, black stays untouched)
+  - [ ] Layered SVG (`image_config={"task": "svg_layering"}`): single-turn only (no `previous_interaction_id`, no tools), returning both `image/svg+xml` and a flattened PNG preview in `interaction.steps`
+  - [ ] Promptable dense visual perception: request `mime_type="image/png"` (on `v1beta`) to avoid JPEG artifacts
+- [ ] Raised HTTP client timeout to at least `300_000` ms (`300s`) for `4K`/`8K`, layered SVG, and multi-layer decomposition (`[TUNE]`)
+
+### Migrate to Gemini Nano Banana 2.1 (`gemini-nano-banana-2.1`)
+
+For full image generation details, resolutions, aspect ratios, and multi-image referencing, fetch the [Image Generation guide](https://aistudio.google.com/docs/image-generation.md) and [Gemini Nano Banana 2.1 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-2.1.md).
+
+- [ ] Updated model name to `gemini-nano-banana-2.1`
+- [ ] Take advantage of expanded 131,072 input token limit (65k on previous generation) and 32,768 output token limit
+- [ ] Multi-image reference support: up to 14 reference images (character consistency for up to 4 characters, object fidelity for up to 10 objects)
+- [ ] Support for wide / panoramic aspect ratios (`1:4`, `4:1`, `1:8`, `8:1`) and output resolutions (`1K` default, `2K`, `4K`)
+- [ ] Grounding with Google Web and Image Search supported natively
+- [ ] Configurable thinking levels (`minimal`, `medium` default, `high`)
+
+### Migrate to Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`)
+
+For full video generation, editing, extension, and reference parameters, fetch the [Video Generation & Editing guide](https://aistudio.google.com/docs/omni.md).
+
+- [ ] Updated model name from `gemini-omni-1.1-flash` (or `gemini-omni-flash-preview`) to `gemini-omni-1.2-flash`
+- [ ] Reviewed `response_format.duration`: supports `"3s"` to `"15s"` in 1-second increments (`"10s"` default) for text-to-video, single-frame image-to-video, reference-to-video, and video editing; two-frame keyframe interpolation (start + end frame) and per-turn video extensions support `"3s"` to `"10s"` (up to `30s` cumulative length)
+- [ ] Removed deprecated `<FIRST_FRAME>`, `<LAST_FRAME>`, `<IMAGE_REF_*>`, `<VIDEO_REF_*>`, and `[# Sources ...]` prompt tags in favor of natural-language descriptions of uploaded media
+- [ ] Kept `generation_config.video_config.task` unset by default (use only as a fallback if natural-language prompting is ambiguous, as `task` adds strict media-count constraints)
+- [ ] Verified reference media rules: **reference images** (up to 6, including on `"15s"` clips) work across new video generation (R2V), video editing, and prompt-based video extension; **only reference videos** are restricted to new video generation (not video editing or extension) and capped at **1 reference video** on `"11s"`–`"15s"` clips (up to 3 reference videos on `"3s"`–`"10s"` clips)
+
+### Migrate to Gemini Transcribe 1 (`gemini-transcribe-1`)
+
+For full audio transcription parameters, voice editing, and `generateContent` examples, fetch the [Audio Transcription guide](https://aistudio.google.com/docs/transcribe.md) ([`generateContent` guide](https://aistudio.google.com/docs/transcribe?generate-content=true)), [Gemini Transcribe 1 model page](https://aistudio.google.com/docs/models/gemini-transcribe-1.md), [Pricing](https://aistudio.google.com/docs/pricing#gemini-transcribe-1), and [Rate Limits](https://aistudio.google.com/docs/rate-limits#gemini-transcribe-1).
+
+- [ ] Updated model name from `gemini-3.5-transcribe` to `gemini-transcribe-1` (`gemini-3.5-transcribe` remains available as previous generation; `gemini-transcribe-1` is a drop-in upgrade and 37% cheaper — Free tier available; Paid tier $1.25 / 1M audio input tokens, $7.50 / 1M text output tokens, ~$0.0032/min / $0.19/hr; no Batch API, Flex, or Priority inference)
+- [ ] Configured `v1beta` routing (`[BLOCKS]`): Initialize the client with `http_options={"api_version": "v1beta"}` (Python) or `{ httpOptions: { apiVersion: "v1beta" } }` (JS/TS)
+- [ ] Removed unnecessary client-side chunking for plain transcription and word-level timestamps on recordings ≤8 hours (`1,048,576` input / `65,536` output tokens); only split audio into ≤15-minute segments when speaker diarization is enabled
+- [ ] Used `background=True` in `client.interactions.create(...)` and polled `client.interactions.get(interaction.id)` until `status == "completed"` for multi-hour recordings (1–8 hours) on the Interactions API to avoid synchronous HTTP timeouts (`[BLOCKS]`)
+- [ ] Migrated Interactions `transcription_config` to the `mode` schema (`"smart"`, `{"type": "smart", "source_text": "..."}` up to 64 KiB, or `{"type": "verbatim", "timestamp_granularities": ["word"], "diarization_mode": "speaker"}`) and replaced deprecated top-level `timestamp_granularities`, `diarization_mode`, and `adaptation_phrases` with `custom_vocabulary` (up to 1,000 terms)
+- [ ] Removed any validation forbidding `custom_vocabulary` alongside speaker diarization or word timestamps — they are now compatible (`smart` mode remains incompatible with word timestamps and diarization)
+- [ ] Updated speaker label parsing for `spk:0`, `spk:1`, ... (not `spk_1`/`spk_2`; up to 8 speakers, ≤15 min, verbatim mode only) and language detection (`word_info.language_code` in Interactions; `audio_transcription.language_code` in `generateContent`, up to 93 languages)
+- [ ] Handled Interactions `word_info` offsets as UTF-8 byte offsets into `content.text` (encode to UTF-8 bytes before slicing non-ASCII transcripts; when `timestamp_granularities` is omitted, each `word_info` spans a full segment with no `start_offset`/`end_offset`) (`[BLOCKS]`)
+- [ ] Updated `generateContent` (`GenerateContentConfig.audio_transcription_config`) response parsing to join text across all parts with spaces (`" ".join(p.audio_transcription.text for p in response.parts or [] if p.audio_transcription and p.audio_transcription.text)` in Python; `(response.candidates?.[0]?.content?.parts ?? []).map((p) => p.audioTranscription?.text).filter(Boolean).join(" ")` in JS/TS), since multi-speaker and code-switched responses span multiple parts without trailing whitespace, and default to `""` when `SMART` voice editing clears all text (`None`/unset) (`[BLOCKS]`)
+- [ ] Verified audio MIME types (`[BLOCKS]`): Supported formats are `audio/wav`, `audio/mp3`, `audio/aiff`, `audio/aac`, `audio/ogg`, `audio/flac`, `audio/mpeg`, `audio/m4a`, `audio/opus`, `audio/webm`, `audio/l16` (little-endian `s16le`; requires `;rate=<Hz>` on Interactions). Wrap G.711 A-law / μ-law in a container (e.g., WAV as `audio/wav`); raw headerless `audio/alaw` and `audio/mulaw` fail with HTTP 400
 
 ---
 
@@ -144,4 +257,4 @@ After updating, run a spot-check to confirm the Interactions API is working:
 3. Assert at least one step has `type == "model_output"` with non-empty text
 4. For multi-turn, verify `previous_interaction_id` preserves context across turns
 
-For verification code snippets, fetch the [Migration Guide](https://ai.google.dev/gemini-api/docs/migrate-to-interactions.md.txt).
+For verification code snippets, fetch the [Migration Guide](https://aistudio.google.com/docs/migrate-to-interactions.md).
