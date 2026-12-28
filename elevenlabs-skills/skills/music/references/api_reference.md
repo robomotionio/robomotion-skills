@@ -29,6 +29,7 @@ Generate music from a text prompt or composition plan. Returns an audio stream.
 | `model_id` | string | No | Music model: `music_v1`, `music_v2`, or `music_v2_5`. Defaults to `music_v1`. |
 | `force_instrumental` | boolean | No | Guarantee an instrumental output (prompt mode only) |
 | `finetune_id` | string | No | ID of the music finetune to use for generation. |
+| `finetune_strength` | number | No | How strongly the finetune influences generation, greater than 0 up to 1 (default `1`, full strength). Lower values leave more room for prompt steering. Only used with `finetune_id`. |
 | `respect_sections_durations` | boolean | No | Enforce exact `duration_ms` for each composition plan chunk. Ignored for `music_v2` and `music_v2_5`. |
 | `output_format` | string | No | Query parameter for output codec/sample-rate/bitrate. `auto` selects `mp3_44100_128` for `music_v1` and `mp3_48000_192` for v2 models; high-bitrate MP3 options include `mp3_48000_240` and `mp3_48000_320`. |
 
@@ -352,6 +353,9 @@ Videos are combined in order before music generation.
 | `description` | string | No | Optional text prompt describing the desired music (up to 1000 characters). |
 | `tags` | array of strings | No | Optional style tags such as `upbeat` or `cinematic` (up to 10 tags). |
 | `model_id` | string | No | Music model to use. Defaults to `music_v1` on this endpoint; pass `music_v2_5` for the most advanced model. |
+| `use_audio_as_reference` | boolean | No | Use the genres, BPM, instrumentation, mood, and arc of the video's own audio track as reference. Defaults to `false`. |
+| `add_sfx` | boolean | No | Add sound effects that match the video. Defaults to `false`. |
+| `separate_tracks` | boolean | No | Return a ZIP with separate music and sound effects tracks instead of a single mixed file. Defaults to `false`. |
 | `sign_with_c2pa` | boolean | No | Sign generated MP3 output with C2PA metadata. Defaults to `false`. |
 | `output_format` | string | No | Output codec/sample-rate/bitrate, such as `mp3_44100_128`, `pcm_44100`, or `opus_48000_96`. |
 
