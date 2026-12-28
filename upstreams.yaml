@@ -270,7 +270,7 @@ upstreams:
 - group: firecrawl-skills
   repo: https://github.com/firecrawl/skills
   track: main
-  commit: bab52f95ea1c95293fc4f551802c285d525bf654
+  commit: 5f4d7dfd4a0cfbaa96cfbf124183e31ffa5d8ef7
   subdir: ''
   mode: mirror
   license: ISC
