@@ -47,7 +47,7 @@ Act on the summary prefixes:
 
 - `[OK]` -- nothing to do.
 - `[WARN]` -- non-blocking; continue.
-- `[ACTION]` -- resolve first, then rerun the script. If `az` or `azd` is missing, ask before installing in interactive mode; install directly in non-interactive mode. For how to install `azd`, see <https://learn.microsoft.com/en-us/azure/developer/azure-developer-cli/install-azd>. In any mode, never run `az login` or `azd auth login`; stop and ask the user to log in manually before any init, provision, or deploy command. Missing `azure.ai.agents` / `azure.ai.projects` extensions may be resolved with `azd extension install <name>`.
+- `[ACTION]` -- resolve first, then rerun the script. If `az` or `azd` is missing, ask before installing in interactive mode; install directly in non-interactive mode. For how to install `azd`, see <https://learn.microsoft.com/en-us/azure/developer/azure-developer-cli/install-azd>. In any mode, never run `az login` or `azd auth login`; stop and ask the user to log in manually before any init, provision, or deploy command. Missing `azure.ai.agents` / `azure.ai.projects` / `azure.ai.evaluations` extensions may be resolved with `azd extension install <name>`.
 
 ### Step 2 — Collect necessary information
 
@@ -62,10 +62,12 @@ Populate each question with the default option below.
 |-------|--------------|----------------|-------|
 | Project / agent name | The user provided one, or the existing code already defines one. | Project: `ai-project-<random>`; agent: the selected sample's agent name | Generate `<random>` using 6-8 lowercase alphanumeric characters. Pass the agent name to `azd ai agent init` with `--agent-name`; it sets the service key and agent name in `azure.yaml`. For a new Foundry project, set the project name after init with `azd env set AZURE_AI_PROJECT_NAME "<project-name>"` before running `azd provision`. |
 | Language | The user provided one, or the existing code already determines it. | Python | Supported languages: Python and .NET. |
+| Framework (Python only) | .NET, the user named a framework or sample, or `pyproject.toml`, `requirements.txt`, or `langgraph.json` resolves it. | Microsoft Agent Framework (MAF) | Offer the default plus both full option labels: **LangChain / LangGraph (`langchain-azure-ai`)** and **Bring Your Own / Custom**. |
 | Subscription | The active azd environment already contains the intended `AZURE_SUBSCRIPTION_ID`. | Active Azure subscription: `<subscription-name>` (`<subscription-id>`) | Resolve both values with `az account show --query "{name:name,id:id}" -o json`; the ID must be a subscription GUID. |
 | Region | The active azd environment already contains the intended `AZURE_LOCATION`, or this change does not provision regional resources. | `northcentralus` | Azure resource location. |
 | Foundry project | The workspace or azd environment is already configured with a Foundry project, or the user provided one. | New Foundry project | Offer a new or existing project. For a new project, do not pass `--project-id`; `azd provision` creates it. For an existing project, use its ARM resource ID with `azd ai agent init --project-id`. |
 | Foundry model deployment | The user provided one. | Official sample's model selection | If the user specifies a model deployment, collect its deployment name. |
+| Monitoring | Not creating a new Foundry project. | Yes | Ask a simple Yes/No: provisioning a new project enables Application Insights and Log Analytics by default, which incur charges and store agent telemetry. If No, follow [tracing setup](../trace/references/agent-tracing-setup.md) to set `monitoring.enabled: false` before Step 8. |
 | Deploy mode | Always — resolve without asking. | `code` | Container deploy is not supported in this quick start. To use container deploy, follow [create-hosted.md](create-hosted.md). |
 
 If the user supplied only a **Foundry project endpoint** (not an ARM ID), resolve the ARM ID before Step 4:
@@ -100,7 +102,7 @@ Capture the `manifestUrl`.
 
 You should pick only one sample for `azd ai agent init`, but you can browse multiple samples relevant to user's task as code reference.
 
-> **Important:** When users want to create new LangChain/LangGraph agents, you MUST read and follow [LangChain and LangGraph hosting](references/langchain-langgraph-hosting.md) before selecting a sample or changing agent code.
+> **Important:** For Python LangChain / LangGraph agents (Python only), follow [LangChain and LangGraph hosting](references/langchain-langgraph-hosting.md) before selecting a sample or editing code. For configuration-only hosting, use the Python launcher from that guide and verify the launcher and `langgraph.json` binding in the scaffolded service directory.
 
 Step 4 needs `--runtime` and `--entry-point` values. These are CLI args, **not** fields in the manifest — use these standard defaults for the chosen language:
 
@@ -113,7 +115,7 @@ Step 4 needs `--runtime` and `--entry-point` values. These are CLI args, **not**
 
 Run `azd ai agent init`. `azd ai agent init` is sufficient to create new Foundry projects (or reuse an existing one) and create new Foundry agents. By default, you do not need to run `azd init` unless the user has specific initialization requirements.
 
-Pass `--deploy-mode code` by default to use code deploy.
+Pass `--deploy-mode code` by default to use code deploy. Do not pass `--protocol` when running `azd ai agent init` with an azure.yaml manifest specified via -m.
 
 ```bash
 azd ai agent init --no-prompt \
@@ -140,7 +142,7 @@ azd env set AZURE_AI_PROJECT_NAME "<project-name>"
 Values you **must** substitute from Step 3 — do not pass placeholders or guesses:
 
 - `--runtime`: exactly one of `python_3_13`, `python_3_14`, `dotnet_10` (the bare value `python` fails with `--runtime must be one of: python_3_13, python_3_14, dotnet_10`).
-- `--entry-point`: the entry-point file the sample declares (e.g. `main.py`, not `app.py` — a wrong value scaffolds correctly but breaks local run and deploy).
+- `--entry-point`: the entry-point file the sample declares (e.g. `main.py`, not `app.py`), or `foundry_host.py` for configuration-only LangChain / LangGraph. Never pass the local module command here.
 
 If using an existing Foundry project, add `--project-id "<arm-id>"`.
 
@@ -157,7 +159,7 @@ The scaffold is a generic working sample. Edit only what the user's original pro
 Typical changes:
 
 - The agent service's `description:` in `azure.yaml` — update it to match the user's intent (this also feeds Step 13 eval generation).
-- `src/<agent-name>/<entry-point>` — update the system prompt / instructions to match the user's intent.
+- `src/<agent-name>/<entry-point>` — update the system prompt / instructions to match the user's intent. For configuration-only LangChain / LangGraph, use the source referenced in `langgraph.json`, not the launcher.
 
 Only when the user explicitly asked for it:
 
@@ -221,6 +223,8 @@ FOUNDRY_PROJECT_ENDPOINT=https://<account>.services.ai.azure.com/api/projects/<p
 AZURE_AI_MODEL_DEPLOYMENT_NAME=<deployment-name>
 ```
 
+Keep `.env` out of the deploy package: make sure `src/<agent-name>/.agentignore` lists `.env` (add it if missing). For Python, also list `.venv/`, `__pycache__/`, and `*.pyc` in `.agentignore`.
+
 Also mirror them into the azd env (so `azd ai agent run` injects the right values — it reads azd env *before* `.env`):
 
 ```bash
@@ -232,7 +236,9 @@ azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME "<deployment-name>"
 
 Set up a venv with `uv` installed first. `azd ai agent run` installs Python dependencies on first start; with an activated venv that has `uv` available, it uses `uv` (seconds) instead of plain `pip` (minutes).
 
-> **Important:** the venv must live in `src/<agent-name>/` (next to `requirements.txt`). `azd ai agent run` resolves the venv relative to the service source directory; a venv at the project root is ignored and azd silently creates a second one without `uv`, wasting the speedup.
+> **Important:** the venv must live in `src/<agent-name>/` (next to `pyproject.toml` / `requirements.txt`). `azd ai agent run` resolves the venv relative to the service source directory; a venv at the project root is ignored and azd silently creates a second one without `uv`, wasting the speedup.
+>
+> **Private package index:** If the sample has a `uv.lock`, the user has the `UV_DEFAULT_INDEX` environment variable set to a private index, and public PyPI is unreachable, `azd ai agent run` fails with `uv.lock needs to be updated`. Back up `uv.lock` first, then run `uv lock` in `src/<agent-name>/` and continue the local test. The re-locked file is for local run only; see [Step 11](#step-11--deploy) before deploying.
 
 **Python:**
 ```bash
@@ -256,10 +262,10 @@ azd ai agent run --no-client
 ```
 
 > **Readiness gate — required before local invocation.**
-> - Start checking TCP connections to `localhost:<port>` immediately after launching the agent in the background; retry failed connections every 2–5 seconds.
-> - **Keep each startup wait at 5 seconds or less**, including sleeps and shell-tool output reads.
-> - **Proceed to the smoke invocation as soon as TCP connects**, keeping the server running.
-> - If the agent process exits or the startup timeout expires before a connection succeeds, inspect the server logs and resolve the cause before retrying.
+> Run the bundled [Bash helper](scripts/wait-local-ready.sh) or [PowerShell helper](scripts/wait-local-ready.ps1) to wait for the local server port (`8088` by default) to accept TCP connections. Keep the working directory at the azd project root; replace `<skill-root>` below with the absolute path to the installed `microsoft-foundry` skill.
+>
+> - macOS / Linux: `bash "<skill-root>/foundry-agent/create/scripts/wait-local-ready.sh" <port>`
+> - PowerShell: `& "<skill-root>/foundry-agent/create/scripts/wait-local-ready.ps1" -Port <port>`
 
 Smoke-invoke (local):
 
@@ -271,7 +277,11 @@ Stop the local server via the managed session's stop primitive before continuing
 
 ### Step 11 — Deploy
 
-Once local invocation succeeds, if the user does not explicitly ask to deploy, tell them the agent is ready and ask if they want to deploy. To deploy:
+Once local invocation succeeds, if the user does not explicitly ask to deploy, tell them the agent is ready and ask if they want to deploy.
+
+If you re-ran `uv lock` against a private index in Step 10, the remote build cannot use that lock. If dependencies did not change, restore the backed-up `uv.lock` before deploying. If dependencies changed, guide the user to regenerate `uv.lock` using the public PyPI index, or export the locked dependencies to a `requirements.txt` file with pinned versions, and then proceed with deployment.
+
+To deploy:
 
 ```bash
 azd deploy --no-prompt
@@ -293,7 +303,7 @@ Remote invoke (billed):
 azd ai agent invoke "<short representative prompt>"
 ```
 
-Run the smoke invocation only as part of the requested deployment or test.
+Run the smoke invocation only as part of the requested deployment or test. If the LangChain / LangGraph smoke test fails with model auth errors (or model access is known missing), refer to [container model-inference RBAC](references/langchain-langgraph-hosting.md#container-model-inference-rbac) to verify the container identity.
 
 ### Step 13 — Submit eval suite generation (async, fire-and-forget)
 
@@ -301,32 +311,25 @@ Run the smoke invocation only as part of the requested deployment or test.
 
 Directly submit the eval suite generation asynchronously, do not ask the user for confirmation.
 
-Read the agent service's `description:` from `azure.yaml` (the value you set in Step 5) and pass it as `--gen-instruction`:
+Read the agent service's `description:` from `azure.yaml` (the value you set in Step 5) and pass it as `--agent-instruction` (to prevent shell injection, read it into a variable `desc` and pass `"$desc"` in Bash or `$desc` in PowerShell instead of pasting raw text into the command):
 
 ```bash
-azd ai agent eval generate --gen-instruction "<agent service description>" --no-wait --no-prompt
+azd ai eval generate --from agent --agent-instruction "$desc" --no-wait --no-prompt
 ```
 
 Expected output:
 
-```
-Eval generate submitted (async)
-   dataset generation: datagen-<id> (queued)
-   evaluator generation: evaluatorgen-<id> (in_progress)
-   Config written to: src/<agent-name>/eval.yaml
-   When ready, run:
-     azd ai agent eval run
-```
+Separate dataset and evaluator generation job IDs.
 
 Generation runs server-side and takes several minutes. Tell the user:
 
-> *"Eval suite generation submitted. Run `azd ai agent eval run` whenever you're ready — it'll wait for generation to finish and execute the eval in one step."*
+> *"Eval suite generation submitted. Collect each job with `azd ai eval job show <job-id> --dataset` or `--evaluator`, configure and create the eval with `azd ai eval init` and `azd ai eval create`, then run `azd ai eval run start` whenever you're ready."*
 
-Run `azd ai agent eval run` only after the user explicitly agrees.
+Run `azd ai eval run start` only after the user explicitly agrees.
 
 ### Step 14 — Final summary
 
-Produce a concise summary covering: agent name/version/status/endpoints, a Playground link, the resources created, the eval suite generation submission, and the three follow-up commands below. Read `playground_url` directly from `azd ai agent show --output json`. If it is absent, construct the Playground URL from `azd env get-values`:
+Produce a concise summary covering: agent name/version/status/endpoints, a Playground link, the resources created, the eval suite generation submission, and the three follow-up commands below. If the user approved monitoring in Step 2, add one line: Application Insights is enabled and traces appear in 1-5 minutes. Read `playground_url` directly from `azd ai agent show --output json`. If it is absent, construct the Playground URL from `azd env get-values`:
 
 ```
 https://ai.azure.com/nextgen/r/{encodedSubId},{resourceGroup},,{accountName},{projectName}/build/agents/{agentName}/build?version={agentVersion}
@@ -342,7 +345,7 @@ Three follow-up commands to include:
 
 ```bash
 azd ai agent invoke "<follow-up message>"   # chat with the deployed agent (billed)
-azd ai agent eval run                       # finalize + run the eval suite (Step 13)
+azd ai eval run start                       # run the eval suite after setup (Step 13)
 azd down                                    # tear down all resources when done
 ```
 
@@ -356,8 +359,11 @@ azd down                                    # tear down all resources when done
 | `azd deploy` postdeploy hook fails with missing `AZURE_TENANT_ID` | Run `az account show --query tenantId -o tsv` and `azd env set AZURE_TENANT_ID <tenant-id>`, then re-run `azd deploy --no-prompt`. The deployed agent version from the first deploy is still valid; the postdeploy hook just registers env vars. |
 | Scaffold sanity check fails (Step 7) | Pick a recovery path from Step 7. If still failing → [create-hosted.md](create-hosted.md). |
 | Local invoke returns model `404` / wrong deployment | Stale `AZURE_AI_MODEL_DEPLOYMENT_NAME` in azd env overrides `.env`. Re-run Step 9 to sync both. |
-| Anything else | Escape to [create-hosted.md](create-hosted.md). |
+| CLI parameter, flag, or working-directory mistake | Fix the command arguments or working directory (check `--help` if needed) and retry the current step in place. |
+| Anything not covered by this quickstart | Follow [create-hosted.md](create-hosted.md). |
 
 ## Escape Hatch
 
-If any step fails in a way not covered above, the output looks unexpected, or the user's request drifts outside what this quickstart covers → **stop improvising**. Read [create-hosted.md](create-hosted.md) and follow its full workflow.
+Do **not** escape to [create-hosted.md](create-hosted.md) for self-correctable mistakes such as wrong CLI flags/parameters, working-directory errors, env-var mismatches, or minor command retries — fix those in place and continue this quickstart.
+
+If a step still fails after targeted recovery, or the user's request drifts outside what this quickstart covers → **stop improvising**. Read [create-hosted.md](create-hosted.md) and follow its full workflow.

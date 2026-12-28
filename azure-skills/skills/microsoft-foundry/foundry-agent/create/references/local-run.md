@@ -2,12 +2,16 @@
 
 Use this when iterating on a hosted agent before deploying.
 
-> **Prerequisite:** Local run does NOT require `azd provision` or any deployed Azure infrastructure. The agent runs on your machine and calls the Foundry model endpoint directly using your local credentials (`DefaultAzureCredential` — falls back to `az login` / VS Code identity). You only need a `.env` file in the agent directory with:
+**External models in LangGraph:** Supply the existing provider variables in the shell that starts `azd ai agent run`. Use a source `.env` only if the app or launch command loads it; the LangGraph runner does not. Check presence without printing values. If the app uses only external models, skip the Foundry model prerequisites and go to [Prepare the local environment](#prepare-the-local-environment).
+
+When checking azd settings for local run, use `azd env get-values` unless this is a LangGraph re-host whose environment may contain provider secrets. In that case, use `azd env get-value <KEY>` only for the required nonsecret settings; never dump the environment.
+
+> **Prerequisite for Foundry model calls:** Local run does NOT require `azd provision` or any deployed agent infrastructure. The agent runs on your machine and calls the Foundry model endpoint directly using your local credentials (`DefaultAzureCredential` — falls back to `az login` / VS Code identity). You only need a `.env` file in the agent directory with:
 > ```env
 > FOUNDRY_PROJECT_ENDPOINT=https://<account>.services.ai.azure.com/api/projects/<project>
 > AZURE_AI_MODEL_DEPLOYMENT_NAME=<model-deployment-name>
 > ```
-> If you already ran `azd provision`, extract these from `azd env get-values`.
+> If you already ran `azd provision`, read these from the azd environment using the rule above.
 >
 > 🚦 **If no project endpoint is configured (not in the message, `azd env`, or `.env`) and the user hasn't asked to create one, stop and ask them to pick an existing project or confirm creating a new one — don't silently select or `azd provision` one.** Once they choose, follow [deploy.md Step 2](../../deploy/deploy.md#step-2----provision-azure-resources-one-time-per-env) to provision or resolve the project, then return here for local iteration before deploying the agent.
 >
@@ -15,21 +19,21 @@ Use this when iterating on a hosted agent before deploying.
 > ```bash
 > azd env set FOUNDRY_PROJECT_ENDPOINT "https://<account>.services.ai.azure.com/api/projects/<project>"
 > azd env set AZURE_AI_MODEL_DEPLOYMENT_NAME "<model-deployment-name>"
-> azd env get-values
 > ```
+> Verify the updated values using the same read rule.
 > A stale `AZURE_AI_MODEL_DEPLOYMENT_NAME` in `azd env` can make local run call the wrong deployment even when `.env` is correct, commonly surfacing as a Foundry responses API `404 Not Found`.
 
 ## Prepare the local environment
 
-For Python agents, prepare the environment from the **agent's service source directory** -- the folder that contains `requirements.txt` and the agent source (typically `<repo>/src/<service-name>/`, not the azd project root). `azd ai agent run` resolves the venv relative to this folder; a `.venv` created in the project root is ignored and azd silently creates a second one without `uv`.
+For Python agents, prepare the environment from the **agent's service source directory** -- the folder that contains `pyproject.toml` / `requirements.txt` and the agent source (typically `<repo>/src/<service-name>/`, not the azd project root). `azd ai agent run` resolves the venv relative to this folder; a `.venv` created in the project root is ignored and azd silently creates a second one without `uv`.
 
 1. `cd` into the service source directory.
 2. Create a venv, for example `python -m venv .venv`.
 3. Activate the venv.
 4. Install `uv` inside the active venv: `python -m pip install uv`.
-5. In the same shell with the service-dir `.venv` activated, run `azd ai agent run --no-client` (from any cwd in the project); it installs `requirements.txt` itself and uses `uv` from the active venv for faster Python dependency installation.
+5. In the same shell with the service-dir `.venv` activated, run `azd ai agent run --no-client` (from any cwd in the project); it installs `pyproject.toml` / `requirements.txt` dependencies itself and uses `uv` from the active venv for faster Python dependency installation.
 
-> **Important:** The venv must live next to `requirements.txt`, not in the azd project root. Install `uv` before running `azd ai agent run`, and keep that venv activated when running the command; otherwise the local run falls back to slower dependency installation. Do NOT manually run `pip install -r requirements.txt` / `uv pip install -r requirements.txt --prerelease=allow`; let `azd ai agent run` install dependencies.
+> **Important:** The venv must live next to `pyproject.toml` / `requirements.txt`, not in the azd project root. Install `uv` before running `azd ai agent run`, and keep that venv activated when running the command; otherwise the local run falls back to slower dependency installation. Do NOT manually run `pip install -r requirements.txt` / `uv pip install -r requirements.txt --prerelease=allow`; let `azd ai agent run` install dependencies.
 
 ## Start the agent locally
 
@@ -45,15 +49,15 @@ What this does:
 
 1. Resolves the agent service from `azure.yaml` (auto-picks when only one exists).
 2. Detects the project type (Python, .NET, or Node.js) from files in the service source dir.
-3. Installs dependencies if needed. For Python, `azd ai agent run` installs `requirements.txt` itself and uses `uv` from the active local environment when available.
+3. Installs dependencies if needed. For Python, `azd ai agent run` installs `pyproject.toml` / `requirements.txt` dependencies itself and uses `uv` from the active local environment when available.
 4. Starts the agent in the foreground on `localhost:8088` (default).
 5. Opens no client when `--no-client` is set. Without that flag, azd opens Agent Inspector for the Responses and Invocations protocols, and Microsoft 365 Agents Playground for the Activity protocol.
 
 > **Readiness gate — required before local invocation.**
-> - Start checking TCP connections to `localhost:<port>` immediately after launching the agent in the background; retry failed connections every 2–5 seconds.
-> - **Keep each startup wait at 5 seconds or less**, including sleeps and shell-tool output reads.
-> - **Proceed to the smoke invocation as soon as TCP connects**, keeping the server running.
-> - If the agent process exits or the startup timeout expires before a connection succeeds, inspect the server logs and resolve the cause before retrying.
+> Run the bundled [Bash helper](../scripts/wait-local-ready.sh) or [PowerShell helper](../scripts/wait-local-ready.ps1) to wait for the local server port (`8088` by default) to accept TCP connections. Keep the working directory at the azd project root; replace `<skill-root>` below with the absolute path to the installed `microsoft-foundry` skill.
+>
+> - macOS / Linux: `bash "<skill-root>/foundry-agent/create/scripts/wait-local-ready.sh" <port>`
+> - PowerShell: `& "<skill-root>/foundry-agent/create/scripts/wait-local-ready.ps1" -Port <port>`
 
 `Ctrl+C` stops the agent and clears the saved local session id in an interactive terminal.
 
@@ -70,6 +74,13 @@ azd ai agent run
 ```
 
 azd opens Microsoft 365 Agents Playground for Activity traffic. If Activity coexists with another protocol, invoke each requested protocol through its own client path.
+
+### Voice Agents and Hosted Voice targets
+
+- **Prompt Voice Agents** have no local container runtime. Skip local run and deploy to Azure, then verify over the managed `voice` WebSocket endpoint (see [Prompt and Hosted Voice smoke testing](voice-agent/prompt-and-hosted-voice-smoke-test.md)).
+- **Hosted Voice targets** use `voice_conversation_engine/1.0.0` and expose `ws://127.0.0.1:8088/voice_conversation_engine` plus `GET /readiness`. Start the selected target with `azd ai agent run <target-service> --no-client`, then run that sample's protocol-aware smoke client. `azd ai agent invoke` and Agent Inspector are not conversation-engine clients.
+- **Legacy `invocations_ws` targets** are used only when explicitly selected or already declared with both compatibility metadata values. Preserve `/invocations_ws` and use the matching protocol-aware client; do not treat the routes as interchangeable.
+- Local target testing validates only the Hosted target's Bridge `1.0` handler, not the managed Foundry Voice audio pipeline (`kind: voice` wrapper), which must be smoke-tested after deployment.
 
 ## Useful flags
 
@@ -124,7 +135,7 @@ Prefer the named form when multiple agent services exist. Keep the unnamed form 
 
 Do not use `--output json` with invoke. The invoke command supports `default` and `raw` output only.
 
-Run one representative local invocation before deploying. If the local invocation returns a model `404` or wrong deployment error, check `azd env get-values` before changing code; stale azd env values are the most common cause.
+Run one representative local invocation before deploying. If it returns a model `404` or wrong deployment error, verify the azd endpoint and deployment settings using the read rule above before changing code; stale values are the most common cause.
 
 `--local` differs from a remote invoke in:
 

@@ -41,6 +41,8 @@ USE FOR: evaluate my agent, run an eval, test my agent, check agent quality, run
 5. Use `evaluation_get` to check for existing eval runs.
 6. Jump to the appropriate entry point.
 
+For migrated LangGraph hosted agents, see [Post-migration baseline evaluation](../create/references/langchain-langgraph-production.md#post-migration-baseline-evaluation).
+
 ## Loop Overview
 
 ```text
@@ -116,6 +118,7 @@ promptText: |
 
 | User Intent | Skill |
 |-------------|-------|
+| "Pull agent insights" / "Show generated recommendations and evidence" | [Agent Insights](../insights/insights.md) (read existing findings without running evaluations or enabling monitoring) |
 | "Analyze production traces" / "Search conversations" / "Find errors in App Insights" | [trace skill](../trace/trace.md) |
 | "Debug hosted agent issues" / "Hosted-agent logs" | [troubleshoot skill](../troubleshoot/troubleshoot.md) |
 | "Deploy or redeploy agent" | [deploy skill](../deploy/deploy.md) |
