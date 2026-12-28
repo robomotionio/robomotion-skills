@@ -250,7 +250,7 @@ upstreams:
 - group: financial-services
   repo: https://github.com/anthropics/financial-services
   track: main
-  commit: 574ed3624aebd0418c7e96cd101262f30210ab26
+  commit: 18162e3e891fc005e5e44523e392e73a1a202da8
   subdir: plugins/vertical-plugins
   mode: mirror
   license: Apache-2.0
