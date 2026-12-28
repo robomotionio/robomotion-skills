@@ -56,6 +56,7 @@ JS methods are the same paths in camelCase (e.g. `dubbing.project.transcript.upd
 | `model_id` | no | `dubbing_v2` (default) |
 | `target_language` | no | Optionally queue the first language target at creation; add more with `language.create` |
 | `keyterms` | no | Terms to bias transcription/translation toward (e.g. product or brand names), up to 1000 terms; each at most 50 characters and 5 words; `<>{}[]\` not allowed. In multipart, repeat the field once per term |
+| `priority` | no | Integer queue priority from `0` (default, lowest) to `9` (highest). When the workspace has more dubbing work waiting than its concurrency limit allows, waiting work from higher-priority projects on the same model starts first; equal priorities start in submission order. Does not affect running work, cost, or ordering relative to other accounts |
 
 **Auto-detected source language:** if `source_language` is omitted, the project's `source_language` stays `null`; the detected language is reported as the `language` field on the source transcript.
 
@@ -239,7 +240,7 @@ A language can be added to a project that isn't `ready` yet — it stays `queued
 
 `GET /v1/dubbing/project/{project_id}/language/{language_id}`
 
-Once `completed`, `outputs` carries a signed, time-limited download URL (valid ~1 hour; re-fetch the language for a fresh URL):
+Once `completed`, `outputs` carries signed, time-limited download URLs (valid ~1 hour; re-fetch the language for a fresh URL): `lossless_audio` for the dubbed audio and `subtitles` for the translated lines as WebVTT subtitles timed to the source speech (`null` when none are available):
 
 ```json
 {
@@ -249,7 +250,8 @@ Once `completed`, `outputs` carries a signed, time-limited download URL (valid ~
   "status": "completed",
   "model_id": "dubbing_v2",
   "outputs": {
-    "lossless_audio": "https://storage.googleapis.com/eleven-dubbing/.../output.wav?X-Goog-Signature=..."
+    "lossless_audio": "https://storage.googleapis.com/eleven-dubbing/.../output.wav?X-Goog-Signature=...",
+    "subtitles": "<signed WebVTT URL>"
   },
   "revision": 0,
   "output_revision": 0,
