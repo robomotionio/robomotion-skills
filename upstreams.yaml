@@ -222,7 +222,7 @@ upstreams:
 - group: emilkowalski-skills
   repo: https://github.com/emilkowalski/skills
   track: main
-  commit: e8a175de22ae1e49370fc144c1f3bb9aeedf988d
+  commit: 82d613b20ae1ef6e8c1951232d8f8edabf784f95
   subdir: ''
   mode: mirror
   license: MIT
