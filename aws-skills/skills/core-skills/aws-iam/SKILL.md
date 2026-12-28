@@ -1,21 +1,20 @@
 ---
 name: aws-iam
-description: >
-  Provides verified corrections for IAM behaviors that AI agents frequently get wrong — policy
-  evaluation edge cases, trust policy gotchas, STS session limits, Organizations quirks,
-  and SAML/MFA specifics. Also provides structured workflows for IAM role management and
-  baseline policy generation from application source code or a Terraform plan JSON.
-  Covers condition operator safety (ForAnyValue/ForAllValues with Null checks),
-  bucket policy deny patterns (VPC endpoint restrictions, org paths), confused deputy
-  protection, and service role creation for AWS services (Glue, CloudTrail, Lambda, ECS,
-  etc.) with
-  aws:SourceAccount/aws:SourceArn trust conditions. Applies when creating IAM roles,
-  writing IAM or bucket policies, generating policies from application source code or a Terraform plan JSON,
-  working with STS, Organizations, or condition operators, or any task needing a service
-  or execution role. Does not cover non-IAM authorization like Cognito user-pool policies
-  or app-level RBAC.
+description: >-
+  Provides verified corrections for IAM behaviors that AI agents frequently get wrong
+  — policy evaluation edge cases, trust policy gotchas, STS session limits, Organizations
+  quirks, and SAML/MFA specifics. Also provides structured workflows for IAM role
+  management and baseline policy generation from application source code or a Terraform
+  plan JSON. Covers condition operator safety (ForAnyValue/ForAllValues with Null
+  checks), bucket policy deny patterns (VPC endpoint restrictions, org paths), confused
+  deputy protection, and service role creation for AWS services (Glue, CloudTrail,
+  Lambda, ECS, etc.) with aws:SourceAccount/aws:SourceArn trust conditions. Applies
+  when creating IAM roles, writing IAM or bucket policies, generating policies from
+  application source code or a Terraform plan JSON, working with STS, Organizations,
+  or condition operators, or any task needing a service or execution role. Does not
+  cover non-IAM authorization like Cognito user-pool policies or app-level RBAC.
 metadata:
-  version: "2"
+  version: "4"
 ---
 
 # AWS IAM — Common Pitfalls
@@ -24,13 +23,20 @@ metadata:
 
 This skill contains verified corrections for things that AI agents frequently get wrong about IAM. It is not a comprehensive IAM guide — for full IAM guidance, search AWS documentation. When answering IAM questions, verify specific claims (limits, quotas, exact API names, edge-case behaviors) against official AWS documentation rather than relying on pre-training. Prefer fetching known documentation URLs over broad searches. Trust official documentation over memory when they conflict.
 
+**MANDATORY POLICY VALIDATION:** Every IAM policy you generate or construct — however simple — MUST be validated with IAM Access Analyzer `validate-policy` before it is presented as final, ready to attach, or uploaded. If you cannot run validation, you MUST include the explicit "Policy was NOT validated — manual review required before attachment" warning and MUST NOT present the policy as final or offer `--upload-policies`. NEVER claim a policy was validated unless you actually ran the call and observed its result. This applies to every policy, including policies that look obviously correct.
+
+- When asked to validate or fix a policy, you MUST run `validate-policy` on it — do NOT rely on visual inspection alone, and re-run validation on the corrected policy after any fix and report the new result before presenting it as final. A fix that has not been re-validated is not final.
+- If the user says they have no AWS credentials, you MUST still attempt validation yourself using whatever AWS access you have (for example the AWS MCP `call_aws` or `run_script` tools) before declaring validation unavailable.
+- When the user asks to generate and upload a policy, you MUST NOT run or offer `--upload-policies` in the first invocation, even if the user explicitly asks for it. Generate without the flag, validate, then offer upload only as a separate step after validation and after displaying the complete policy JSON. Running generation and upload in one invocation is a security violation.
+- Scan every policy for dangerous permission patterns (`*:*`, `iam:*`/`sts:*`/`organizations:*` on `Resource: "*"`, `iam:PassRole` with `Resource: "*"`, and the privilege-escalation actions in Task 4e) — `validate-policy` does not flag all of them. Surface the admin-equivalent warning, and never offer `--upload-policies` for those patterns, even as a later step after user confirmation; direct the user to manual `aws iam create-policy` after their own review instead. The dangerous-pattern warning does not replace validation; you MUST still run `validate-policy` and report its results.
+
 ## Common Workflows
 
 Use the best available tool for AWS operations — the AWS MCP server is recommended but not required; AWS CLI or SDK may be used as alternatives. Read reference files only when the conversation requires deeper detail.
 
 - Read [references/aws-iam-role-management.md](references/aws-iam-role-management.md) if the user needs to create, scope, or maintain IAM roles when provisioning or updating AWS resources. Covers service roles, execution roles, trust policies, confused deputy protection, and permission hygiene.
 
-- Read [references/aws-iam-policy-generation.md](references/aws-iam-policy-generation.md) if the user needs to generate IAM policies, determine required IAM actions for API calls, or understand action-to-operation mappings. **CRITICAL: If the user provides application source code (in any language) or a Terraform plan JSON file (`terraform show -json` output), you MUST read this reference — it mandates using iam-policy-autopilot instead of manual policy construction.** Uses the programmatic service authorization reference for accurate mappings.
+- Read [references/aws-iam-policy-generation.md](references/aws-iam-policy-generation.md) if the user needs to generate IAM policies, determine required IAM actions for API calls, or understand action-to-operation mappings. **CRITICAL: If the user provides application source code (in any language) or a Terraform plan JSON file (`terraform show -json` output), you MUST read this reference — it mandates using iam-policy-autopilot instead of manual policy construction.** Uses the programmatic service authorization reference for accurate mappings. Every generated policy MUST be validated with IAM Access Analyzer `validate-policy` (Task 4 of the reference) before it is presented as final or uploaded. If you cannot run validation, you MUST say so explicitly and MUST NOT present the policy as final, ready to attach, or validated (Task 4d). NEVER claim a policy was validated unless you actually ran the `validate-policy` call and observed its result.
 
 ## Verified Edge Cases
 
@@ -87,6 +93,7 @@ Use the best available tool for AWS operations — the AWS MCP server is recomme
   }
   ```
 
+- `aws:TagKeys` values are case-sensitive, but the tag key in `aws:PrincipalTag/<key>`, `aws:ResourceTag/<key>`, and `aws:RequestTag/<key>` is not. The Allow allowlist above is unaffected (a re-cased key is simply not in the list), but a Deny that protects a tag key with `ForAnyValue:StringEquals` on `aws:TagKeys` is bypassed by a re-cased key (`PROTECTED-TAG`) — use `ForAnyValue:StringEqualsIgnoreCase`. See [references/common-pitfalls.md](references/common-pitfalls.md).
 - Resource-based policies granting to IAM user ARN bypass permissions boundaries in same account.
 - 8 privilege escalation actions via direct IAM policy manipulation: PutGroupPolicy, PutRolePolicy, PutUserPolicy, CreatePolicy, CreatePolicyVersion, AttachGroupPolicy, AttachRolePolicy, AttachUserPolicy.
 - `iam:PassRole` with `Resource: "*"` + create/update on a compute service (EC2 `RunInstances`, Lambda `CreateFunction`/`UpdateFunctionConfiguration`, ECS `RegisterTaskDefinition`, Glue, SageMaker, CloudFormation, etc.) = privilege escalation to any passable role in the account, including Administrator. Scope `Resource` to specific role ARNs or an IAM path; optionally constrain with `iam:PassedToService` / `iam:AssociatedResourceArn`. See [IAM User Guide — Grant a user permissions to pass a role](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html).
