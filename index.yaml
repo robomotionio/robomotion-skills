@@ -29075,7 +29075,7 @@ groups:
   name: small-business-skills
   title: Small Business
   type: group
-  version: 1.35.1
+  version: 1.35.4
   author: Anthropic
   source_url: https://github.com/anthropics/knowledge-work-plugins
   license: Apache-2.0
@@ -29093,7 +29093,7 @@ groups:
   has_env_yaml: false
   has_changelog: true
   has_license: true
-  content_hash: 295d5d0c626f
+  content_hash: 02e2725bc3e3
   skills:
   - id: small-business-skills/ad-manager
     name: ad-manager
@@ -29107,13 +29107,13 @@ groups:
       the owner talks about ads or ad spend at all, including "are my ads working," "what's my ROI on ads," "I'm spending
       money on Facebook and I don't know what I'm getting," "should I turn this campaign off," "my cost per lead is going
       up," "write me a new ad," "who should I be targeting," or "the ad guy quit."
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 1025e193c95f
+    content_hash: 5acce37cf913
     files:
     - SKILL.md
     - reference/ad_copy.md
@@ -29138,13 +29138,13 @@ groups:
       "the bills are piling up," "pull the invoices out of my email and into QuickBooks," "code these for me," "who needs
       to get paid this week," "did we get billed twice," or when the owner forwards a supplier invoice with no message at
       all. Use it before cash-flow-snapshot or month-end-prep so those run on real payables instead of a guess.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 14e5bf9206a8
+    content_hash: 76e605cc8767
     files:
     - SKILL.md
     - reference/coding_rules.md
@@ -29168,13 +29168,13 @@ groups:
       inside smb-onboard on first setup and stands alone forever after. Use when the owner says "update my brand," "we rebranded,"
       "change my colors," "make the reports match our new look," "change how you give me reports," "I want Word docs instead,"
       or anything about the look or format of what the plugin hands them.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 00118b53cbed
+    content_hash: 9c30f750480b
     files:
     - SKILL.md
     author: Anthropic
@@ -29193,13 +29193,13 @@ groups:
       they wish were automatic — including phrasings like "I do this every week," "can you remember how to do this," "make
       this a thing I can just ask for," "build me an agent," "automate this for me," "turn this into a workflow," or "I want
       this to happen every Monday." Reach for it when they describe a routine, even without asking for automation.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 59161928ecca
+    content_hash: b4ed07fbd4a3
     files:
     - SKILL.md
     - reference/capture.md
@@ -29221,13 +29221,13 @@ groups:
       — including phrasings like "can you connect to my," "make my tools talk to each other," "there's no API for this," "pull
       data out of my field service software," "I use ServiceTrade and it's not on the list," or "is there any way to get at
       this data." Reach for it whenever an unsupported system is blocking something else.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: f623284aa134
+    content_hash: 9c5ee54779c9
     files:
     - SKILL.md
     - reference/discovery.md
@@ -29250,13 +29250,13 @@ groups:
       pulse; the full stack gives the full picture. Trigger when the user asks how the business is doing, wants a snapshot,
       a daily brief, a Friday recap, or says anything like "what am I missing" or "catch me up on the business." A start-of-week
       briefing routes to /monday-brief, which runs this skill as its first link.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: df2229ecc947
+    content_hash: f5771cef4c97
     files:
     - SKILL.md
     - reference/data_sources.md
@@ -29277,13 +29277,13 @@ groups:
       from email history, blocks time on the calendar, and drafts follow-up messages. Trigger on "call list," "who am I calling
       today," "top five to call today," or "block time for calls." An owner who wants leads scored or ranked with no calendar
       blocks routes to lead-triage directly. Accepts optional count and date arguments.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: e8a98ec75bed
+    content_hash: c93b6019bf7e
     files:
     - SKILL.md
     author: Anthropic
@@ -29303,13 +29303,13 @@ groups:
       — "run this brief," "execute the campaign," "turn this brief into posts," "build the campaign from the plan we approved."
       For day-to-day posting with no brief — "I need to post more," "what should we post" — use social-content-engine instead;
       it owns the standing calendar.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 8ba1ba9923a7
+    content_hash: 498df648ef43
     files:
     - SKILL.md
     - reference/canva-api.md
@@ -29330,13 +29330,13 @@ groups:
       with percentage-variance confidence bands and named risk flags. Delivers a chat summary and a downloadable XLSX. Use
       when the user asks "forecast my cash flow," "will I make payroll," mentions "runway," or says "cash crunch." Falls back
       to CSV upload when no connector is live.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: ef93934e0513
+    content_hash: f12b9c5a755f
     files:
     - SKILL.md
     - reference/examples/worked-example.md
@@ -29359,13 +29359,13 @@ groups:
       books," "reconcile," "send the close packet to my accountant," or when the owner asks why revenue or margin moved last
       month. An owner who wants only the reconciliation and its flags, with no forecast refresh and no packet distribution,
       routes to month-end-prep directly.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 8f7316c75c68
+    content_hash: 568e27b95690
     files:
     - SKILL.md
     author: Anthropic
@@ -29381,13 +29381,13 @@ groups:
       and produces a prioritized 30-day content brief: what to push, what offers to run, what to hold. Strategic output only
       — no calendars or assets. Use when the user asks what to post, wants a content plan, asks what''s selling, or what to
       promote this month.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 78b048bfcdc5
+    content_hash: 9cc656b78709
     files:
     - SKILL.md
     - reference/examples/retail-boutique-example.md
@@ -29407,13 +29407,13 @@ groups:
       non-standard terms; explains risks in plain English; and outputs a marked-up redline as a separate DOCX. Use when the
       user says "review this contract," "what am I signing," "red flags," "flag any concerns," "check the payment terms,"
       or uploads/forwards a contract or legal agreement.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: e4871b56d5c1
+    content_hash: 03c1e13ab585
     files:
     - SKILL.md
     - reference/docusign-fetch.md
@@ -29438,13 +29438,13 @@ groups:
       up Salesforce," "add this to the deal," "turn my meeting into a deal note," "which deals have gone quiet," "I hate data
       entry," or "my pipeline is out of date." Reach for it when the owner describes a call or meeting worth recording, even
       without naming the CRM.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: f034d1ae5343
+    content_hash: 45de393b2be6
     files:
     - SKILL.md
     - reference/cleanup-checklist.md
@@ -29473,13 +29473,13 @@ groups:
       Use this whenever a funding or bidding opportunity is in play — including "find grants we qualify for," "should we bid
       this," "draft the response to this RFP," "we've got 50 solicitations to filter," "what's due on the federal grant,"
       or "help me write the proposal narrative."
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: ed806f78eb96
+    content_hash: 426c44a4302d
     files:
     - SKILL.md
     - reference/drafting.md
@@ -29504,13 +29504,13 @@ groups:
       do I say," "find me customers like my best ones and reach out," "build me a prospect list and write the emails," or
       "sales has gone quiet, get something moving." Reach for it when the owner describes wanting new business generally rather
       than asking for a list or a single email.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 643f493e246c
+    content_hash: f792870b8ed8
     files:
     - SKILL.md
     author: Anthropic
@@ -29529,13 +29529,13 @@ groups:
       where leads are coming from, why the pipeline is stalling, which products are moving, or says anything like "is my marketing
       working," "growth check," "how's the funnel," or "where should I put my money next month." Reach for it even when the
       owner names a single channel rather than growth overall.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 3991953f1254
+    content_hash: 7965cab91c95
     files:
     - SKILL.md
     - reference/data_sources.md
@@ -29559,13 +29559,13 @@ groups:
       phrasings like "I've got 40 resumes and no time," "who should I interview," "screen these applications," "help me narrow
       this down," "set up interviews for the top three," or "I need to tell the rest no." Reach for it when the owner mentions
       applicants, resumes, candidates, or being buried in a hiring inbox.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: c5526ad38b8a
+    content_hash: 51c926930b2b
     files:
     - SKILL.md
     - reference/candidate_comms.md
@@ -29589,13 +29589,13 @@ groups:
       email at all — including "drowning in email," "I have 300 unread," "what emails need me," "go through my inbox," "clean
       up my email," "did I miss anything," "who am I supposed to get back to," "draft a reply to this," or "catch me up on
       my mail." Reach for it for one forwarded message as readily as for a whole morning's backlog.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 87c3c6aefa8c
+    content_hash: 3c81f5a7364a
     files:
     - SKILL.md
     - reference/digest_format.md
@@ -29620,13 +29620,13 @@ groups:
       Nothing is ordered and no vendor is emailed without approval. Reach for this whenever stock comes up — "what do I need
       to reorder," "am I going to run out," "what should I order this month," "we keep running out of filters," "how much
       cash is sitting in the warehouse," "what is not moving," or "draft a PO for my supplier."'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 67a30ff8e5e3
+    content_hash: 13f26872d810
     files:
     - SKILL.md
     - reference/data_sources.md
@@ -29654,7 +29654,7 @@ groups:
     env:
       required: []
       optional: []
-    content_hash: 7c00345ac86a
+    content_hash: 12f7fd51d4de
     files:
     - SKILL.md
     - reference/examples/firm-reminder.md
@@ -29676,13 +29676,13 @@ groups:
       "JD", "open role", "create a job ad", "interview questions", "scoring rubric", "draft an offer letter", "send an offer",
       "make a hiring packet", or any request to recruit for a position. When in doubt, trigger — covers the full hiring workflow
       from job post through DocuSign envelope creation via browser. Does NOT screen or rank applicants.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 3d641d6e7fec
+    content_hash: cce5a553e32b
     files:
     - SKILL.md
     - reference/docusign-routing.md
@@ -29710,13 +29710,13 @@ groups:
       calling," "find me more customers like my best ones," "build me a prospect list," "I need leads," "who else looks like
       Acme," or "help me find companies in this area that need what we do." Reach for it even when the owner describes the
       customer they want rather than asking for a list.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 45e8cc8bd676
+    content_hash: f122938c553a
     files:
     - SKILL.md
     - reference/gotchas.md
@@ -29744,7 +29744,7 @@ groups:
     env:
       required: []
       optional: []
-    content_hash: 658f133ee59b
+    content_hash: 66bf9303007c
     files:
     - SKILL.md
     - reference/examples/happy-path-triage.md
@@ -29767,13 +29767,13 @@ groups:
       doing," "growth check for the week," "give me my Monday growth brief," "what should I be doing about growth this week,"
       "are we winning or losing out there," or "set up a weekly marketing update." Reach for it when the owner asks how the
       business is growing rather than how it is paying its bills.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: a059af8b2b46
+    content_hash: ab10e7d96992
     files:
     - SKILL.md
     author: Anthropic
@@ -29793,13 +29793,13 @@ groups:
       PayPal, Ramp, RingEx Chat, Shopify, Slack, Stripe, and TikTok Ads is connected, or from pasted and uploaded data when
       none are. Trigger on "Monday brief," "start my week," "what do I need to know this week," "weekly briefing," "catch
       me up before Monday," or when the owner schedules a recurring start-of-week update.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 467e0725349c
+    content_hash: 38b9d7955252
     files:
     - SKILL.md
     author: Anthropic
@@ -29818,13 +29818,13 @@ groups:
       refreshing the forecast and distributing the packet. Use this skill directly only when the owner wants the reconciliation
       alone, with no forecast refresh and no distribution: "just reconcile, no packet," "what''s missing from the books,"
       "flag the duplicates and missing receipts," or "write the P&L narrative for this month."'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 53ed5a156016
+    content_hash: 31e3ad0d1bab
     files:
     - SKILL.md
     - reference/close-packet-format.md
@@ -29851,13 +29851,13 @@ groups:
       prospects or customers — including phrasings like "write this cold email," "draft a follow-up," "reach out to these
       leads," "what do I say to them," "I need a sequence for this list," "nudge the people who didn't reply," or "write it
       but don't make it sound like a robot." Reach for it whenever outreach copy is the deliverable, even for a single message.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: e023c1e3022a
+    content_hash: fd61146b3864
     files:
     - SKILL.md
     - reference/gotchas.md
@@ -29880,13 +29880,13 @@ groups:
       M365), deepens with Expensify and Ramp, and works from uploaded PDFs or phone photos with the run sheet exported for
       manual entry. Use it when the owner says "pay the bills," "the bills are piling up," "what do I owe," "who needs to
       get paid this week," "can I afford to pay these," or forwards a stack of vendor invoices.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 5edde351bbfc
+    content_hash: 42b458ae3644
     files:
     - SKILL.md
     author: Anthropic
@@ -29906,13 +29906,13 @@ groups:
       all — "run payroll," "payroll is due," "check the timecards," "did everyone clock out," "how many hours did the crew
       put in," "why is payroll so high this week," "I need to pay the guys Friday" — and use it after cash-flow-snapshot when
       the owner is worried about whether payroll clears.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: bf829843ac4a
+    content_hash: 99befb5c38d3
     files:
     - SKILL.md
     - reference/anomaly_rules.md
@@ -29937,13 +29937,13 @@ groups:
       Stripe, and either Gusto or QuickBooks Payroll adding detail, and falls back to CSV and timesheet uploads. Use it whenever
       payroll is the worry, including "can I make payroll," "payroll is due Friday," "plan payroll," "will I have enough to
       pay the crew," or "I need to run payroll but money is tight." Accepts optional horizon and payroll-date arguments.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: d8dc978d360c
+    content_hash: f02b8d32f7ce
     files:
     - SKILL.md
     author: Anthropic
@@ -29963,13 +29963,13 @@ groups:
       "write this up for them," "put together a quote," "I need to bid this job," "turn my notes into a proposal," "respond
       to this RFP," or "price this out." Reach for it when the owner describes a job they just looked at, even without saying
       the word quote.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: b8aa826242f3
+    content_hash: 8d99b5cdfc38
     files:
     - SKILL.md
     - reference/discovery_extraction.md
@@ -29994,13 +29994,13 @@ groups:
       my old customers," "which customers have gone quiet," "we lost some regulars," "reach out to the people who stopped
       calling," or "how do I get them back." Reach for it when the owner names a customer they have not heard from, as readily
       as for a full win-back campaign.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 0a44e0791803
+    content_hash: e63b0d77b18f
     files:
     - SKILL.md
     author: Anthropic
@@ -30020,13 +30020,13 @@ groups:
       phrasings like "can you track this every week," "I need to see these numbers monthly," "build me a report on," "same
       report as last time," or "put together a KPI dashboard." Reach for it even when the owner names the metrics without
       using the word report.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 4eb8401bef5c
+    content_hash: 9bf6fdec11ff
     files:
     - SKILL.md
     - reference/data_sources.md
@@ -30048,13 +30048,13 @@ groups:
       Defined once, then delivered on schedule without being asked again. Runs on any single connected data source, or entirely
       from an uploaded CSV or XLSX. Use it when the owner asks for their report pack, their weekly or monthly numbers, "send
       me the usual report," "run my report pack," "set this up to come every Monday," or "I want these numbers on a schedule."
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: abe29184b379
+    content_hash: ca032675418a
     files:
     - SKILL.md
     author: Anthropic
@@ -30073,13 +30073,13 @@ groups:
       deepens with QuickBooks, Gmail or M365, Calendar, and NetSuite. No PO is sent and no vendor is emailed without approval.
       Use it when the owner says "what do I need to reorder," "am I going to run out," "restock," "we keep running out of
       filters," "draft a PO for my supplier," or "how much cash is sitting in the warehouse."
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: f7bea874b77e
+    content_hash: 9eb2c3f211e6
     files:
     - SKILL.md
     author: Anthropic
@@ -30099,13 +30099,13 @@ groups:
       asks about reviews, ratings, reputation, complaints, or repeat business — including "what are people saying about us,"
       "did we get any bad reviews," "how do I respond to this one-star," "our rating dropped," "which customers have gone
       quiet," "who hasn't ordered in a while," "how do I win them back," or "are customers happy."
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 324b3ee2e248
+    content_hash: ee4c4e26976f
     files:
     - SKILL.md
     - reference/churn-signals.md
@@ -30130,13 +30130,13 @@ groups:
       talks about being found online, including "nobody finds us on Google," "how do I show up in ChatGPT," "make my website
       AI friendly," "SEO audit," "GEO," "AEO," "AI search visibility," "my competitor ranks above me," "fix my product listings,"
       or "I asked an AI about my industry and we weren''t in the answer."'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: a114dc243a3b
+    content_hash: 699ce66dfec5
     files:
     - SKILL.md
     - reference/ai_visibility.md
@@ -30158,13 +30158,13 @@ groups:
       so every other skill benefits, and sets a weekly check-in cadence. Use when the owner is getting started or says any
       of: "set me up," "setup," "help me get set up," "get started," "help me get started," "get me started," "what can you
       do," "I''m new to this," or is in their first session.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: f175c5790891
+    content_hash: 10e232f7eeee
     files:
     - SKILL.md
     - reference/examples/happy-path.md
@@ -30185,13 +30185,13 @@ groups:
       suggests what to try next, and adapts recommendations based on stored business context. Trigger whenever the owner asks
       "what can you do," "help me with my business," "what should I focus on," "I don''t know where to start," or any open-ended
       business request that doesn''t clearly match a single skill.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 081964cb73ac
+    content_hash: cf3fd1c03d81
     files:
     - SKILL.md
     - reference/connector-map.md
@@ -30212,13 +30212,13 @@ groups:
       on Instagram," "what should we post this month," "make the content," "give me a month of posts," "write this in my voice,"
       "repurpose this," or "set up our content calendar." Reach for it for a single post as readily as for a full quarter.
       One handoff: a finished, approved campaign brief goes to canva-creator; this skill owns the standing operation.'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: e1c703670150
+    content_hash: 098782a6afe0
     files:
     - SKILL.md
     - reference/calendar.md
@@ -30244,13 +30244,13 @@ groups:
       time — including phrasings like "leads are going cold," "did anyone answer that inquiry," "I keep missing form submissions,"
       "nothing falls through the cracks," "handle my inbound," "respond to this lead," or "we lose people because nobody gets
       back fast enough." Reach for it for a single unanswered inquiry as readily as for a standing setup.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 512be3bf6f22
+    content_hash: f6c05b074c7c
     files:
     - SKILL.md
     - reference/approval.md
@@ -30274,13 +30274,13 @@ groups:
       should I set aside," "1099s," "1099-NEC," "W-9s," "year-end tax prep," "get my books ready for my accountant," any phrasing
       that suggests a tax deadline is coming, or a question about net profit or YTD income that sounds like worry about a
       tax bill. An owner who says the period's books are already closed routes to tax-season-organizer directly.
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 8db8cf86d96a
+    content_hash: b44027ce7d25
     files:
     - SKILL.md
     author: Anthropic
@@ -30301,13 +30301,13 @@ groups:
       Any tax request routes first to /tax-prep, which confirms the books are closed and reconciled before running this skill.
       Use this skill directly only when the owner says the period''s books are already closed: "books are closed, now do the
       1099s," "run the quarterly estimate off the closed numbers," or "just the contractor W-9 list."'
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 46e49f57f457
+    content_hash: 0894b3c8041a
     files:
     - SKILL.md
     - reference/calculation-assumptions.md
@@ -30332,13 +30332,13 @@ groups:
       — unfulfilled past the promised window, payment problems, pending refunds, stuck shipments — and drafts the next action
       for each before the customer has to ask. Use when the user says "draft a response," "answer this customer," "where's
       my order," "I want a refund," "check my orders," or "anything about to blow up."
-    version: 1.35.1
+    version: 1.35.4
     tags: []
     mode: host
     env:
       required: []
       optional: []
-    content_hash: 6d976da2eb2a
+    content_hash: dbbcc4a0aa51
     files:
     - SKILL.md
     - reference/examples/deny-refund-request.md
