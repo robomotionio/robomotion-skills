@@ -1,78 +1,91 @@
 ---
-description: Transform, resize, crop, reformat, and optimize images on demand via Netlify Image CDN's /.netlify/images endpoint. Use when adding responsive images, generating thumbnails, converting formats (avif/webp/png), cropping to aspect ratios, tuning image quality, creating blurred placeholders, allowlisting remote image domains, serving user-uploaded images, or wiring framework image components (Next.js, Astro, Nuxt, Angular, Gatsby) to Netlify. Triggers on tasks like "optimize images", "add image thumbnails", "resize images on the fly", "serve images from an external domain", or "add blur placeholders".
+description: Transform, resize, crop, and convert images on demand through Netlify Image CDN at the /.netlify/images endpoint. Use this skill whenever someone asks to optimize images, generate thumbnails or responsive sizes, serve WebP or AVIF automatically, crop to a square or cover box, add blurred placeholders, allow remote image domains, or create a reusable image preset URL. It also applies to setting cache or CORS headers on transformed images, fixing next/image headers on Netlify, and configuring Angular, Astro, Gatsby, Next.js, or Nuxt image optimization on Netlify.
 alwaysApply: false
 ---
 
 # Netlify Image CDN
 
-Transform images by requesting `/.netlify/images` with query parameters. No function or file authoring required — it's a built-in edge endpoint.
+## Use this / avoid this
 
-```bash
-# resize + crop to a 50px square, retain left side, convert to webp at q=80
-curl -vs 'https://mysitename.netlify.app/.netlify/images?url=/owl.jpeg&fit=cover&w=50&h=50&position=left&fm=webp&q=80'
+```js
+// USE: build the URL on the site's own domain; url is required, the rest optional
+const src = `/.netlify/images?url=${encodeURIComponent(remoteOrPath)}&w=400&h=300&fit=cover&fm=webp&q=75`;
 ```
 
-There is no legacy/deprecated form — the endpoint above is the only programmatic surface. Use framework image components where available (below) rather than hand-building URLs.
+```toml
+# USE: single-quoted literal regex in netlify.toml
+[images]
+  remote_images = ['https://my-images\.com/.*']
+```
 
-## Endpoint & query parameters
+Avoid:
+- `_headers` / `[[headers]]` rules targeting a path that rewrites to `/.netlify/images` (including `/_next/image`). They are **silently ignored**. Use an edge function instead.
+- `headers()` in `next.config.js` for `next/image`. It is ignored for the same reason.
+- `fit=cover` with only `w` or only `h`. Cover requires both.
+- Hand-rolling `/.netlify/images` URLs in Angular, Astro, Gatsby, Next.js, or Nuxt. Use the framework's image component, which already uses Image CDN (see Frameworks).
 
-`GET /.netlify/images?url=<source>&...`
+## Endpoint
 
-| Param | Values | Notes |
-|---|---|---|
-| `url` | relative path or full remote URL | **REQUIRED**. Only required param. |
-| `w` | integer px | width |
-| `h` | integer px | height |
-| `fit` | `contain` (default), `cover`, `fill` | resize behavior |
-| `position` | `center` (default), `top`, `bottom`, `left`, `right` | only applies when `fit=cover` |
-| `fm` | `avif`, `jpg`, `png`, `webp`, `gif`, `blurhash` | output format; `webp`/`gif` can be animated |
-| `q` | integer `1`–`100` (default `75`) | only for `avif`, `jpg`, `gif`, `webp` |
+```
+/.netlify/images?url=<source>[&w=<int>][&h=<int>][&fit=contain|cover|fill][&position=top|bottom|left|right|center][&fm=avif|jpg|png|webp|gif|blurhash][&q=1-100]
+```
 
-### `fit` behavior
-
-| `fit=` | aspect ratio kept | crops excess | returns exact dimensions |
+| Param | Values | Default | Notes |
 |---|---|---|---|
-| `contain` | yes | no | no — one dimension may be smaller |
-| `cover` | no | yes | yes — scaled proportionally, then cropped |
-| `fill` | no | no | yes — stretched/squished if needed |
+| `url` | relative (`/owl.jpeg`) or absolute remote URL | required | Remote URLs must match `remote_images` |
+| `w`, `h` | integer px | — | Applied according to `fit` |
+| `fit` | `contain` / `cover` / `fill` | `contain` | Same semantics as CSS `object-fit` |
+| `position` | `top` / `bottom` / `left` / `right` / `center` | `center` | The part of the image retained when `fit=cover` |
+| `fm` | `avif` `jpg` `png` `webp` `gif` `blurhash` | negotiated | `webp` and `gif` may be animated |
+| `q` | integer 1–100 | `75` | Lossy quality for `avif`, `jpg`, `gif`, `webp` |
 
-- **`fit=cover` requires BOTH `w` and `h`.** Supplying only one silently misbehaves.
-- `contain` with one dimension calculates the other to preserve aspect ratio.
+**Format negotiation when `fm` is omitted** (from the `Accept` header): `webp` if accepted, else `avif`, else the original format. A `url`-only request keeps the image's dimensions but still converts the format.
 
-### Format & content negotiation
+**Response codes:**
+- `200`: new transformation, with the correct `content-type` (for example `image/png` for `fm=png`).
+- `304`: previously transformed image.
+- `404`: **any invalid parameter value**. Check the parameters before suspecting the source.
 
-- Source-only request (just `url`, no size/format): image is unchanged in size/shape but **still reformatted** to `avif`/`webp` based on the browser's `Accept` header.
-- No `fm` specified → `webp` if accepted, else `avif` if accepted, else original.
-- `fm=blurhash` returns a BlurHash **text string, not image bytes.** Pointing `<img src>` or a CSS background at it renders nothing. Fetch the string server-side/ahead of time, decode it client-side with a BlurHash library (https://blurha.sh), then load the real image as a separate request without `fm=blurhash`.
+### `fit` behavior (400×310 source)
 
-### Response codes
+| fit | Aspect ratio kept | Crops | Exact dims returned | Example |
+|---|---|---|---|---|
+| `contain` | yes | no | no | `w=600&h=600` → 600×465. Upscaling is allowed. One dimension alone derives the other. |
+| `cover` | yes (scales, then crops) | yes | yes | `w=150&h=150` → resized to height 150, then left/right cropped |
+| `fill` | no (stretches) | no | yes | `w=300&h=100` → squished vertically |
 
-- Invalid transformation param values → `404`.
-- Valid, new transformation → `200` with content + `content-type`.
-- Previously transformed → `304`.
+## Examples
 
-## Remote source images
+```bash
+S=https://mysitename.netlify.app
+curl -vs "$S/.netlify/images?url=/owl.jpeg"                                   # format negotiation only
+curl -vs "$S/.netlify/images?url=/owl.jpeg&w=50"                              # resize width
+curl -vs "$S/.netlify/images?url=/owl.jpeg&fit=cover&w=50&h=50"               # square crop
+curl -vs "$S/.netlify/images?url=/owl.jpeg&fit=cover&w=50&h=50&position=left" # keep left side
+curl -vs "$S/.netlify/images?url=/owl.jpeg&fm=png"                            # -> content-type: image/png
+curl -vs "$S/.netlify/images?url=/owl.jpeg&fm=avif&q=50"                      # avif, medium quality
+curl -vs "$S/.netlify/images?url=https%3A%2F%2Fmy-images.com%2Fowl.jpeg"      # remote (allowlisted)
+```
 
-Remote `url` values require allowlisting the domain in `netlify.toml`:
+Interactive parameter playground: https://image-cdn-playground.netlify.app/
+
+## Remote sources
 
 ```toml
 [images]
-  remote_images = ["https://my-images.com/.*", "https://animals.more-images.com/[bcr]at/.*"]
+  remote_images = [
+    'https://my-images\.com/.*',
+    'https://animals\.more-images\.com/[bcr]at/.*',
+  ]
 ```
 
-Then percent-encode the remote URL and request it:
+- `remote_images` is an array of regexes. Anchor patterns to specific subdomains or directories.
+- Relative sources need no config.
+- Remote sources must be **publicly reachable**.
+- > **Footgun:** `Authorization`, `Cookie`, and other credential-bearing headers are **not forwarded** to remote origins. Private buckets fail. Use self-authorizing URLs, such as S3 presigned URLs, and make sure the patterns match them.
+- **Netlify cache duration for remote sources** comes from the remote origin's headers. The first one present wins: `Netlify-CDN-Cache-Control` → `CDN-Cache-Control` → `Cache-Control`. You cannot set site headers on remote sources.
 
-```js
-const src = `/.netlify/images?url=${encodeURIComponent("https://my-images.com/owl.jpeg")}`;
-```
-
-- **Always `encodeURIComponent` the remote URL** before placing it in `url` — URLs containing `?` or `&` break otherwise.
-- In `remote_images` patterns, **escape only the dot**: `'https://example\.com/.*'`. Forward slashes are NOT regex metacharacters — do not write `https:\/\/`.
-- Remote sources must be **publicly accessible**. Netlify does NOT forward `Authorization` or `Cookie` headers to remote sources. For auth-required images use self-authorizing URLs (e.g. S3 presigned URLs) and make sure your `remote_images` pattern matches them.
-
-## Reusable transformations (redirects)
-
-Reuse the same params across many images via a redirect:
+## Reusable presets (rewrites)
 
 `_redirects`:
 ```
@@ -87,50 +100,73 @@ Reuse the same params across many images via a redirect:
   status = 200
 ```
 
-Then `GET /transform-small/owl.jpeg` yields a 50×50 transform. **Avoid cross-site redirects for transformations** — they hurt performance.
+Request `/transform-small/owl.jpeg`. Avoid cross-site redirects for transformations, because they hurt performance. Redirect docs: https://docs.netlify.com/manage/routing/redirects/overview
 
-## Custom headers (caching)
+## Headers and caching
 
-`_headers`:
+| Goal | How |
+|---|---|
+| Browser/downstream caching, site-domain source | Header rule on the **source** path. It carries over to the transformed image. |
+| Netlify cache duration, remote source | Cache headers on the remote origin (precedence above) |
+| CORS or other headers on a rewritten path | Edge function on that path |
+| Headers on `next/image` | Edge function on `/_next/image`, or add `/_next/image` to the middleware `matcher` |
+
+Site-domain sources carry over **only** `Cache-Control`, `X-Nf-Cache-Control`, and `Content-Security-Policy`. Headers such as `Access-Control-Allow-Origin` and `CDN-Cache-Control` are dropped. Site-domain `Cache-Control` affects browsers and CDNs in front of Netlify, **not** the Netlify cache. Atomic deploys handle invalidation: a changed source re-transforms on the next request.
+
+```toml
+[[headers]]
+  for = "/source-images/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800, must-revalidate"
+# applies to /.netlify/images?url=/source-images/owl.jpeg
 ```
-/source-images/*
-  Cache-Control: public, max-age=604800, must-revalidate
+
+```ts
+// netlify/edge-functions/image-headers.ts
+import type { Config, Context } from "@netlify/edge-functions";
+
+export default async (request: Request, context: Context) => {
+  const response = await context.next();
+  response.headers.set("Access-Control-Allow-Origin", "*");
+  return response;
+};
+
+export const config: Config = { path: "/_next/image" };
 ```
 
-- Headers set on a source image are applied to the transformed asset served by Image CDN.
-- Custom headers **cannot** be applied to remote (other-domain) source images; Netlify respects whatever cache headers the external domain sends.
-- `Cache-Control` on source images applies only to browsers/CDNs in front of Netlify, **not** the Netlify Cache itself.
+> **Footgun (cost):** edge functions and middleware run on **every** image request, including cache hits. They do **not** change the Netlify cache duration.
 
-## Framework integrations
+Docs: https://docs.netlify.com/manage/routing/headers and https://docs.netlify.com/build/edge-functions/overview
 
-Use the framework's native image component/handling; it wires to Image CDN automatically. Configure the remote allowlist per framework:
+## Frameworks
+
+Use the framework's own image syntax. Allowlist remote domains where the framework expects them:
 
 | Framework | Prerequisite | Remote allowlist |
 |---|---|---|
-| Angular | none — `NgOptimizedImage` auto-uses it | `[images] remote_images` in `netlify.toml` |
-| Astro | none — `<Image />` auto-uses it | `image.domains` / `image.remotePatterns` in `astro.config.mjs` |
-| Nuxt | none — `nuxt/image` auto-uses it | `image.domains` in `nuxt.config.ts` |
-| Next.js | Next 13.5+ and adapter v5 | `remotePatterns` in `next.config.js` |
-| Gatsby | env `NETLIFY_IMAGE_CDN=true` + Contentful/Drupal/WordPress source plugin | `[images] remote_images` in `netlify.toml` |
+| Angular | none (`NgOptimizedImage`) | `[images] remote_images` |
+| Astro | none (`<Image />`) | `image.domains` / `image.remotePatterns` in `astro.config.mjs` |
+| Gatsby | env `NETLIFY_IMAGE_CDN=true` plus the Contentful, Drupal, or WordPress source plugin | `[images] remote_images` |
+| Next.js | Next.js 13.5+ with Next.js adapter v5 | `remotePatterns` in `next.config.js` |
+| Nuxt | none (`nuxt/image`) | `image.domains` in `nuxt.config.ts` |
 
-## Local development
+Setup guides:
+- https://docs.netlify.com/build/frameworks/framework-setup-guides/angular#netlify-image-cdn
+- https://docs.netlify.com/build/frameworks/framework-setup-guides/astro#netlify-image-cdn
+- https://docs.netlify.com/build/frameworks/framework-setup-guides/gatsby/#netlify-image-cdn
+- https://docs.netlify.com/build/frameworks/framework-setup-guides/nextjs/overview
+- https://docs.netlify.com/build/frameworks/framework-setup-guides/nuxt#netlify-image-cdn
 
-Run `netlify dev` (Netlify CLI) to test transformations locally — it mimics production including Image CDN.
+## Local dev
 
-- **A local `404` on `/.netlify/images` almost always means a framework dev server (`vite`, `next dev`, `astro dev`) is running instead of `netlify dev`.** The endpoint, `[images]` allowlisting, and image redirects only exist under `netlify dev`. The URL itself is usually fine.
-
-## Caching & deploys
-
-Transformed results are uniquely cached on Netlify's edge. Atomic deploys are respected: changing a source image in a new deploy re-runs transformations on new requests so stale assets aren't served.
-
-## User-uploaded image pipelines
-
-For user-uploaded image pipelines (Functions + Blobs + Image CDN composed), see `references/user-uploads.md` in this skill.
+Run Netlify Dev to get the endpoint locally: https://docs.netlify.com/api-and-cli-guides/cli-guides/local-development
 
 ## Limitations
 
-- **Split Testing is not supported** — you may get inconsistent image results between split test branches.
-- Not currently supported in Netlify's HIPAA-compliant hosting offering. See the Trust Center for the HIPAA-compliant reference architecture.
+- **Split Testing is not supported.** Image results may be inconsistent across branches: https://docs.netlify.com/manage/monitoring/split-testing/
+- **Not available on HIPAA-compliant hosting.**
+
+<!-- Gaps: no documented size/dimension/request limits, pricing, plan gating, or input-format list. Undocumented: behavior of fit=cover with one dimension, position without cover, q on png/blurhash. Gatsby 5.12 status unclear. -->
 
 <!-- system: agent-context/image-cdn/system.md — human-owned, merged by ctx-gen; edit system.md, not this section -->
 # Netlify house rules (image-cdn)
