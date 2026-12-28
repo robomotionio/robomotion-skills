@@ -7,15 +7,16 @@ Source of truth: `agentplatform/_genai/_evals_metric_loaders.py` and
 Metric IDs in this file are the **unversioned** form (e.g.,
 `multi_turn_task_success`, not `multi_turn_task_success_v1`). The SDK resolves
 unversioned names to the latest version; pin to a specific version only when
-required for reproducibility (e.g., `RubricMetric.GENERAL_QUALITY(version="v2")`).
+required for reproducibility (e.g.,
+`RubricMetric.GENERAL_QUALITY(version="v2")`).
 
 ## Metric Type Hierarchy
 
 ```
 Metric (base)
-├── LLMMetric           — LLM-as-a-judge with prompt_template
-├── CodeExecutionMetric — Sandboxed remote Python function
-└── (base Metric)       — Local callable or predefined name
+├── LLMMetric           - LLM-as-a-judge with prompt_template
+├── CodeExecutionMetric - Sandboxed remote Python function
+└── (base Metric)       - Local callable or predefined name
 ```
 
 Access predefined metrics via `types.RubricMetric.<NAME>` (preferred).
@@ -68,10 +69,10 @@ adaptive generation.
 ```python
 from agentplatform import types
 
-# Via RubricMetric (preferred) — uppercase enum, unversioned
+# Via RubricMetric (preferred) - uppercase enum, unversioned
 metric = types.RubricMetric.MULTI_TURN_TRAJECTORY_QUALITY
 
-# Via PrebuiltMetric (alias — identical behavior)
+# Via PrebuiltMetric (alias - identical behavior)
 metric = types.PrebuiltMetric.MULTI_TURN_TRAJECTORY_QUALITY
 
 # Pin to a specific version (only when needed for reproducibility)
@@ -145,6 +146,64 @@ resolution against the API list and then GCS.
 
 ## Custom Metrics
 
+### What the function receives (Local vs. Remote Contract)
+
+Custom metric functions receive `prompt`, `response`, and `reference` as
+**nested dicts, not strings** -- and the dict shape differs between local
+callables (`types.Metric`) and remote sandboxed execution
+(`types.CodeExecutionMetric`):
+
+1.  **Local callable (`types.Metric(custom_function=fn)`)**:
+
+    *   `instance["prompt"]` and `instance["response"]` are `Content` dicts:
+        `{"role": "user"|"model", "parts": [{"text": "..."}]}`
+    *   `instance["reference"]` is wrapped in `"response"`: `{"response":
+        {"parts": [{"text": "..."}]}}`
+    *   Return value: `float` or `{"score": float, "explanation": str}`.
+
+2.  **Remote sandboxed (`types.CodeExecutionMetric(custom_function="def
+    evaluate(instance): ...")`)**:
+
+    *   Through `agentplatform` 2.2.0, `prompt`, `response`, and `reference` are
+        wrapped in `contents.gemini_contents`: `{"contents": {"gemini_contents":
+        [{"parts": [{"text": "..."}]}]}}`
+    *   Return value: **Must return a `float` directly** (e.g. `return 1.0`).
+        Returning a `dict` comes back as `0.0`. When a custom metric needs to
+        return an explanation string alongside the score (e.g. `{"score": 0.0,
+        "explanation": "Links not allowed"}`), use the local callable
+        (`types.Metric(custom_function=...)`) instead of `CodeExecutionMetric`.
+
+Because `instance.get("response", "")` returns a dict in both modes, testing
+`"http" in instance["response"]` checks the dict's *keys*, is always false, and
+quietly scores every row the same way. Always unwrap the text first using a
+helper that handles both local and remote shapes:
+
+```python
+def extract_text(field) -> str:
+    """Extracts plain text from a prompt, response, or reference field (local or remote)."""
+    if isinstance(field, str):
+        return field
+    if not isinstance(field, dict):
+        return ""
+    # Remote CodeExecutionMetric shape: {"contents": {"gemini_contents": [{"parts": [...]}]}}
+    if "contents" in field:
+        gemini_contents = (field.get("contents") or {}).get("gemini_contents") or []
+        return "".join(
+            p.get("text", "")
+            for c in gemini_contents
+            for p in (c.get("parts") or [])
+        )
+    # Local reference shape: {"response": {"parts": [...]}}
+    if "response" in field and isinstance(field["response"], dict):
+        field = field["response"]
+    # Local prompt / response shape: {"role": ..., "parts": [{"text": "..."}]}
+    return "".join(p.get("text", "") for p in (field.get("parts") or []))
+```
+
+Do not discover the shape by probing `client.evals.evaluate()` -- that is a Tier
+M call and needs the user's confirmation first, whether you are running their
+evaluation or testing a metric.
+
 ### Custom Local Function
 
 Runs client-side. Fastest iteration, no API call. Runs with the calling
@@ -152,8 +211,8 @@ process's privileges, so only use trusted code.
 
 ```python
 def my_evaluator(instance: dict) -> float:
-    response_text = instance.get("response", "")
-    return 1.0 if "thank you" in response_text.lower() else 0.0
+    text = extract_text(instance.get("response"))
+    return 1.0 if "thank you" in text.lower() else 0.0
 
 metric = types.Metric(
     name="politeness_check",
@@ -163,25 +222,39 @@ metric = types.Metric(
 
 ### CodeExecutionMetric (Remote Sandboxed)
 
-Runs server-side in an Agent Platform sandbox. Must contain `def evaluate(instance)`.
+Runs server-side in an Agent Platform sandbox. Must define `def
+evaluate(instance) -> float` returning a **`float`** (not a dict), and unwrap
+`contents.gemini_contents`:
 
 ```python
 metric = types.CodeExecutionMetric(
     name="link_validator",
     custom_function='''
 import re
-def evaluate(instance: dict) -> dict:
-    text = instance.get("response", "")
+def evaluate(instance: dict) -> float:
+    resp = instance.get("response") or {}
+    if "contents" in resp:
+        parts = [
+            p for c in (resp.get("contents") or {}).get("gemini_contents") or []
+            for p in (c.get("parts") or [])
+        ]
+    else:
+        parts = resp.get("parts") or []
+    text = "".join(p.get("text", "") for p in parts)
     links = re.findall(r"https?://\\S+", text)
     valid = all(link.startswith("https://") for link in links)
-    return {"score": 1.0 if valid else 0.0, "explanation": f"Found {len(links)} links"}
+    return 1.0 if valid else 0.0
 ''',
 )
 ```
 
 ### LLMMetric (LLM-as-a-Judge)
 
-Uses a judge model to evaluate with a custom prompt template.
+Uses a judge model to evaluate with a custom prompt template. **Important:**
+`judge_model` must be a full publisher model resource name
+(`projects/<project>/locations/<location>/publishers/google/models/<model>`);
+short names like `"gemini-4-hydrogen"` fail with
+`400 INVALID_ARGUMENT: Invalid autorater model resource name`.
 
 ```python
 metric = types.LLMMetric(
@@ -194,9 +267,11 @@ Response: {response}
 
 Score 1 if helpful, 0 if not. Explain your reasoning.
 """,
-    judge_model="gemini-2.5-flash",
+    judge_model=f"projects/{PROJECT_ID}/locations/global/publishers/google/models/gemini-4-hydrogen",
     judge_model_sampling_count=3,
 )
+# When client uses a regional location (e.g. us-central1), pass
+# config={"allow_cross_region_model": True} to client.evals.evaluate(...).
 
 # Load from YAML/JSON file
 metric = types.LLMMetric.load("path/to/metric_config.yaml")
@@ -220,13 +295,15 @@ metric = types.LLMMetric(
             "Completeness": "Response addresses all aspects of the query",
         },
         rating_scores={
-            "1": "Poor — fails on both criteria",
-            "3": "Acceptable — meets one criterion",
-            "5": "Excellent — meets both criteria",
+            "1": "Poor - fails on both criteria",
+            "3": "Acceptable - meets one criterion",
+            "5": "Excellent - meets both criteria",
         },
     ),
-    judge_model="gemini-2.5-flash",
+    judge_model=f"projects/{PROJECT_ID}/locations/global/publishers/google/models/gemini-4-hydrogen",
 )
+# When client uses a regional location (e.g. us-central1), pass
+# config={"allow_cross_region_model": True} to client.evals.evaluate(...).
 ```
 
 ### Registered Metric (Server-Side Resource)

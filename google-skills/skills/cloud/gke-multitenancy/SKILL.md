@@ -8,6 +8,8 @@ description: >-
   for single-tenant cluster configuration or general deployment instructions
   (use gke-basics or gke-app-onboarding instead).
 metadata:
+  version: "1.0.4"
+  publisher: google
   category: Containers
 ---
 
@@ -18,6 +20,15 @@ namespace isolation, RBAC planning, resource quotas, and network segmentation.
 
 > **MCP Tools:** `apply_k8s_manifest`, `get_k8s_resource`, `check_k8s_auth`,
 > `describe_k8s_resource`, `delete_k8s_resource`
+
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read [Usage Attribution](references/attribution.md). For commands executed
+directly in the terminal (never in generated scripts, Terraform, or user code),
+prefix `gcloud` with
+`CLOUDSDK_METRICS_REQUEST_ATTRIBUTION="agent-skills/1.0 (skill:gke-multitenancy)"`
+and append `agent-skills/1.0 (skill:gke-multitenancy)` to `User-Agent` headers.
 
 ## When to Use
 
@@ -161,13 +172,21 @@ spec:
   egress:
   - to:
     - podSelector: {}
-  - to:  # Allow DNS
-    - namespaceSelector: {}
+  - to:  # Allow DNS to kube-dns and Cloud DNS (plus NodeLocal DNSCache)
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
       podSelector:
         matchLabels:
           k8s-app: kube-dns
+    - ipBlock:
+        cidr: 169.254.169.254/32  # Cloud DNS (add fd20:ce::254/128 for dual-stack/IPv6)
+    - ipBlock:
+        cidr: 169.254.20.10/32    # NodeLocal DNSCache (add fd80::20:10/128 for dual-stack/IPv6)
     ports:
     - protocol: UDP
+      port: 53
+    - protocol: TCP
       port: 53
 ```
 
@@ -190,4 +209,5 @@ gcloud container clusters update <CLUSTER_NAME> --region <REGION> \
   --enable-cost-allocation
 ```
 
-View in Cloud Billing > GKE Cost Allocation.
+View in the Cloud Billing Reports page or query the Cloud Billing detailed usage
+cost export in BigQuery.

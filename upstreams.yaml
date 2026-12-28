@@ -316,7 +316,7 @@ upstreams:
 - group: google-skills
   repo: https://github.com/google/skills
   track: main
-  commit: 5d9d07bb1ce6e97b45b2b3ab302b2c61322f0f29
+  commit: 7a82f41ee9c481903c043c50e95e9f8f87a903df
   subdir: ''
   mode: mirror
   license: Apache-2.0

@@ -1,6 +1,8 @@
 ---
 name: agent-platform-migrate-from-ai-studio
 metadata:
+  version: "1.0.4"
+  publisher: google
   category: AiAndMachineLearning
 description: >-
   Guides agents and users through migrating from Gemini API in Google AI Studio to Gemini Enterprise Agent Platform (formerly Vertex AI). Use this skill when moving applications to Google Cloud, to leverage Cloud credits, or to unify inferencing with other Cloud infrastructure (IAM, billing, telemetry).
@@ -12,6 +14,17 @@ Use this skill when you need to transition an application from the
 developer-centric Google AI Studio ecosystem
 (`generativelanguage.googleapis.com`) to the enterprise-grade Google Cloud Agent
 Platform (`aiplatform.googleapis.com`).
+
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read [Usage Attribution](references/attribution.md). For commands executed
+directly in the terminal (never in generated scripts, Terraform, or user code),
+prefix `gcloud` with
+`CLOUDSDK_METRICS_REQUEST_ATTRIBUTION="agent-skills/1.0 (skill:agent-platform-migrate-from-ai-studio)"`
+and append
+`agent-skills/1.0 (skill:agent-platform-migrate-from-ai-studio)`
+to `User-Agent` headers.
 
 --------------------------------------------------------------------------------
 
@@ -45,7 +58,7 @@ Feature / Control      | Google AI Studio (Gemini Developer API)                
 **Inferencing Scope**  | Global endpoints only                                                 | Both Global and strict Regional endpoints
 
 See
-[Google Cloud Documentation](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate/migrate-google-ai.md.txt)
+[Google Cloud Documentation](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate/migrate-google-ai.md)
 to learn more about the differences between the two offerings.
 
 --------------------------------------------------------------------------------
@@ -55,7 +68,7 @@ to learn more about the differences between the two offerings.
 ### Billing and Credits
 
 Google Cloud Free Trial credits
-**[do not apply to AI Studio](https://docs.cloud.google.com/free/docs/free-cloud-features.md.txt)**.
+**[do not apply to AI Studio](https://docs.cloud.google.com/free/docs/free-cloud-features.md)**.
 To use your credits for Gemini models, you must route calls through the Agent
 Platform.
 
@@ -84,7 +97,7 @@ gcloud services enable aiplatform.googleapis.com --project="{project_id}"
 #### User Auth
 
 For local debugging or script execution, authenticate using
-[Application Default Credentials](https://docs.cloud.google.com/docs/authentication/application-default-credentials.md.txt)
+[Application Default Credentials](https://docs.cloud.google.com/docs/authentication/application-default-credentials.md)
 (ADC).
 
 **Option 1 - Automated Script**:
@@ -113,7 +126,7 @@ gcloud projects add-iam-policy-binding "{project_id}" \
 When running your application on Google Cloud infrastructure such as a Compute
 Engine VM, authenticate using the machine's attached Service Account. For
 example, the
-[Compute Engine Default Service Account](https://docs.cloud.google.com/compute/docs/access/service-accounts#default_service_account.md.txt).
+[Compute Engine Default Service Account](https://docs.cloud.google.com/compute/docs/access/service-accounts.md#default_service_account).
 
 1.  Grant the virtual machine's underlying Service Account the user role:
 
@@ -123,7 +136,7 @@ gcloud projects add-iam-policy-binding "{project_id}" \
     --role="roles/aiplatform.user"
 ```
 
-2.  **[Compute Engine Access Scopes](https://docs.cloud.google.com/compute/docs/access/service-accounts.md.txt):**
+2.  **[Compute Engine Access Scopes](https://docs.cloud.google.com/compute/docs/access/service-accounts.md):**
     Legacy access scopes can override IAM bindings. When provisioning or
     modifying your Compute Engine instance, you must verify that the VM access scope is
     configured to either **Allow full access to all Cloud APIs**
@@ -137,7 +150,7 @@ gcloud projects add-iam-policy-binding "{project_id}" \
 ### SDKs (Client Libraries)
 
 You can continue to use the unified
-[Google GenAI SDK](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/sdks/overview.md.txt)
+[Google GenAI SDK](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/sdks/overview.md)
 (`google-genai`). This SDK works with both AI Studio and Agent Platform. You
 only need to switch the routing flags via your runtime environment variables to
 target the Agent Platform backend.
@@ -160,7 +173,7 @@ from google import genai
 client = genai.Client()
 
 response = client.models.generate_content(
-    model='gemini-3-flash-preview',
+    model='gemini-3.5-flash',
     contents='Hello world!',
 )
 print(response.text)
@@ -190,7 +203,7 @@ export GOOGLE_GENAI_USE_ENTERPRISE=TRUE
 ```
 
 2.  Initialize the ADK agent. You can use the same model string you used with AI
-    Studio (e.g. `gemini-3-flash-preview`).
+    Studio (e.g. `gemini-3.5-flash`).
 
 ```python
 from google.adk.agents.llm_agent import Agent
@@ -200,7 +213,7 @@ def get_current_time(city: str) -> dict:
     return {"status": "success", "city": city, "time": "10:30 AM"}
 
 root_agent = Agent(
-    model='gemini-3-flash-preview',
+    model='gemini-3.5-flash',
     name='root_agent',
     description="Tells the current time in a specified city.",
     instruction="You are a helpful assistant that tells the current time in cities. Use the 'get_current_time' tool for this purpose.",
@@ -209,7 +222,7 @@ root_agent = Agent(
 ```
 
 To learn more about integrating ADK agents with Agent Platform,
-[see the ADK documentation](https://raw.githubusercontent.com/google/adk-docs/main/docs/agents/models/agent-platform.md).
+[see the ADK documentation](https://adk.dev/agents/models/agent-platform/).
 
 ### Antigravity CLI
 
@@ -250,7 +263,7 @@ these steps.
 2026.5.20 for now.
 
 2.  Ensure that the runtime where OpenClaw is running (e.g. GCE VM with Service
-    Account) has the `aiplatform.user` IAM role - see Authentication and
+    Account) has the `roles/aiplatform.user` IAM role - see Authentication and
     Authorization section above.
 
 3.  Get the project number from the user's project ID. Outside of GCE, run:
@@ -264,7 +277,7 @@ echo "Project number: $PROJECT_NUMBER"
 Within a Compute Engine VM, run:
 
 ```bash
-export PROJECT_NUMBER=$(curl "http://metadata.google.internal/computeMetadata/v1/project/project-id" -H "Metadata-Flavor: Google")
+export PROJECT_NUMBER=$(curl "http://metadata.google.internal/computeMetadata/v1/project/numeric-project-id" -H "Metadata-Flavor: Google")
 echo "Project number: $PROJECT_NUMBER"
 ```
 
@@ -278,7 +291,7 @@ gcloud iam service-accounts keys create ~/.config/gcloud/application_default_cre
 ```
 
 > ⚠️ **Troubleshooting Policy Constraints on New Orgs**: New Google
-> Cloud organizations (created on or after May 4th, 2024) enforce a [legacy Organization Policy, restricting Service Account Key Creation](https://docs.cloud.google.com/organization-policy/restrict-service-accounts.md.txt). To complete this step, this Org Policy must be temporarily disabled.
+> Cloud organizations (created on or after May 4th, 2024) enforce a [legacy Organization Policy, restricting Service Account Key Creation](https://docs.cloud.google.com/organization-policy/restrict-service-accounts.md). To complete this step, this Org Policy must be temporarily disabled.
 > An Organization Policy Admin must set this policy to Inactive. 
 > To the agent: Check if this policy is enforced, and if it is: pause, and 
 > prompt the user to disable it at this Console link: 
@@ -354,9 +367,9 @@ openclaw agent --agent main --message "Hello world!"
 
 ## Additional Resources
 
-*   [Google Cloud Free Trial Features & Limits](https://docs.cloud.google.com/free/docs/free-cloud-features.md.txt)
-*   [Migrate from Google AI Studio to Gemini Enterprise Agent Platform](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate/migrate-google-ai.md.txt)
-*   [Gemini Enterprise Agent Platform - Models](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/google-models.md.txt)
+*   [Google Cloud Free Trial Features & Limits](https://docs.cloud.google.com/free/docs/free-cloud-features.md)
+*   [Migrate from Google AI Studio to Gemini Enterprise Agent Platform](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate/migrate-google-ai.md)
+*   [Gemini Enterprise Agent Platform - Models](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/google-models.md)
 *   [Agent Development Kit Documentation - Connect to Models in Agent Platform](https://adk.dev/agents/models/agent-platform/#agent-platform-setup)
 *   [OpenClaw Documentation - Connect to Google models](https://docs.openclaw.ai/providers/google)
-*   [Google Cloud Budget Alerts - Setup Guide](https://docs.cloud.google.com/billing/docs/how-to/budgets#steps-to-create-budget.md.txt)
+*   [Google Cloud Budget Alerts - Setup Guide](https://docs.cloud.google.com/billing/docs/how-to/budgets.md#steps-to-create-budget)

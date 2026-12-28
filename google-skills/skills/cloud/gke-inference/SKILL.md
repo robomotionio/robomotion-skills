@@ -3,13 +3,22 @@ name: gke-inference
 description: >-
   Deploys and optimizes AI/ML inference workloads on GKE, using GPUs, TPUs, and
   model servers. Use when deploying GKE inference servers, configuring GKE GPU
-  resources for inference, or deploying LLMs on GKE. Don't use for generic
-  batch jobs or HPC task queues (use gke-batch-hpc instead).
+  resources for inference, or deploying LLMs on GKE. Don't use for migrating
+  existing AI workloads to GKE (use google-cloud-solution-guided-gke-ai-migration),
+  GKE RAG with Cloud SQL/AlloyDB (use google-cloud-solution-rag-enterprise-search-gke-sqldb),
+  or batch/HPC (use gke-batch-hpc).
 metadata:
+  version: "1.0.5"
+  publisher: google
   category: Containers
 ---
 
 # GKE AI/ML Inference
+
+> **Routing Note:** For migrating existing AI workloads to GKE, refer to the
+> `google-cloud-solution-guided-gke-ai-migration` skill. For GKE RAG with Cloud
+> SQL or AlloyDB (`pgvector`), refer to the
+> `google-cloud-solution-rag-enterprise-search-gke-sqldb` skill.
 
 This reference covers deploying AI/ML inference workloads on GKE using Google's
 Inference Quickstart (GIQ) and best practices for LLM serving.
@@ -17,6 +26,15 @@ Inference Quickstart (GIQ) and best practices for LLM serving.
 > **MCP Tools:** `apply_k8s_manifest`, `get_k8s_resource`, `get_k8s_logs`,
 > `get_k8s_rollout_status`, `describe_k8s_resource`, `list_k8s_events`.
 > **CLI-only:** `gcloud container ai profiles *`
+
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read [Usage Attribution](references/attribution.md). For commands executed
+directly in the terminal (never in generated scripts, Terraform, or user code),
+prefix `gcloud` with
+`CLOUDSDK_METRICS_REQUEST_ATTRIBUTION="agent-skills/1.0 (skill:gke-inference)"`
+and append `agent-skills/1.0 (skill:gke-inference)` to `User-Agent` headers.
 
 ## When to Use
 
@@ -43,8 +61,8 @@ gcloud container ai profiles models list --quiet
 # Find valid accelerator/server combinations for a model
 gcloud container ai profiles list --model=<MODEL_NAME> --quiet
 
-# Example: what can run Gemma 2 9B?
-gcloud container ai profiles list --model=gemma-2-9b-it --quiet
+# Example: what can run Gemma 4 E4B?
+gcloud container ai profiles list --model=google/gemma-4-E4B-it --quiet
 ```
 
 ### 2. Generate Manifest
@@ -59,7 +77,8 @@ gcloud container ai profiles manifests create \
 
 **Parameters:**
 
--   `--model`: Model ID (e.g., `gemma-2-9b-it`, `llama-3-8b`)
+-   `--model`: Namespaced model ID (e.g., `google/gemma-4-E4B-it`,
+    `openai/gpt-oss-20b`)
 -   `--model-server`: Inference server (`vllm`, `tgi`, `triton`, `tensorrt-llm`)
 -   `--accelerator-type`: GPU/TPU type (`nvidia-l4`, `nvidia-tesla-a100`,
     `nvidia-h100-80gb`)
@@ -70,7 +89,7 @@ gcloud container ai profiles manifests create \
 
 ```bash
 gcloud container ai profiles manifests create \
-  --model=gemma-2-9b-it \
+  --model=google/gemma-4-E4B-it \
   --model-server=vllm \
   --accelerator-type=nvidia-l4 \
   --target-ntpot-milliseconds=50 --quiet > inference.yaml
@@ -137,7 +156,7 @@ spec:
 :                     : enterprise ML            :             :               :
 | NVIDIA H100 / H200  | Frontier model training, | 80/141 GB   | Highest       |
 :                     : high throughput          :             :               :
-| NVIDIA B200 (A4)    | Blackwell-scale          | 192 GB      | Highest       |
+| NVIDIA B200 (A4)    | Blackwell-scale          | 180 GB      | Highest       |
 :                     : training, FP4 precision  :             :               :
 | NVIDIA GB200 (A4X)  | Rack-scale AI (Grace     | Massive     | Highest       |
 :                     : Blackwell Superchip)     :             :               :
@@ -161,10 +180,14 @@ spec:
   minReplicas: 1
   maxReplicas: 10
   metrics:
-  - type: Pods
-    pods:
+  - type: External
+    external:
       metric:
-        name: gpu_duty_cycle
+        name: kubernetes.io|container|accelerator|duty_cycle
+        selector:
+          matchLabels:
+            resource.labels.container_name: llm-server
+            resource.labels.namespace_name: default
       target:
         type: AverageValue
         averageValue: "80"

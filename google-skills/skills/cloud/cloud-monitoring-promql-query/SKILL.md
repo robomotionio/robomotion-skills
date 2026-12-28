@@ -1,6 +1,8 @@
 ---
 name: cloud-monitoring-promql-query
 metadata:
+  version: "1.0.3"
+  publisher: google
   category: CloudObservabilityAndMonitoring
 description: >-
   Generates valid PromQL queries from Cloud Monitoring metric descriptors and
@@ -14,6 +16,15 @@ description: >-
 Use this skill to generate a valid PromQL query from any Cloud Monitoring metric
 type. This guide applies to all Cloud Monitoring metric types by mapping Cloud
 Monitoring metric and resource descriptors to PromQL structures.
+
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read [Usage Attribution](references/attribution.md). For commands executed
+directly in the terminal (never in generated scripts, Terraform, or user code),
+prefix `gcloud` with
+`CLOUDSDK_METRICS_REQUEST_ATTRIBUTION="agent-skills/1.0 (skill:cloud-monitoring-promql-query)"`
+and append `agent-skills/1.0 (skill:cloud-monitoring-promql-query)` to `User-Agent` headers.
 
 ## Workflow
 
@@ -191,5 +202,5 @@ python3 -c "import promql_parser" || pip install promql-parser
 
 *   [Cloud Monitoring PromQL Basic Aggregations Reference](references/basic_aggregations.md)
 *   [Cloud Monitoring PromQL Error Recovery Guide](references/promql_error_recovery.md)
-*   [Cloud Monitoring PromQL Documentation](https://docs.cloud.google.com/monitoring/promql.md.txt)
-*   [Cloud Monitoring Monitored Resource Types Reference](https://docs.cloud.google.com/monitoring/api/resources.md.txt)
+*   [Cloud Monitoring PromQL Documentation](https://docs.cloud.google.com/monitoring/promql.md)
+*   [Cloud Monitoring Monitored Resource Types Reference](https://docs.cloud.google.com/monitoring/api/resources.md)
