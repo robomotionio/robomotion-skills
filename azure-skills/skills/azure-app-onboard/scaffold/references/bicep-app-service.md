@@ -53,6 +53,8 @@ output principalId string = appService.identity.principalId
 
 > ⛔ **Every App Service module MUST include:** (1) `identity: { type: 'SystemAssigned' }`, (2) `scm` basicPublishingCredentialsPolicies with `allow: true` (IaC sets enabled for deploy convenience — deploy phase re-disables via REST API after code upload), (3) `ftp` basicPublishingCredentialsPolicies with `allow: false`. Missing any of these → self-review L1 `FLAGGED`.
 
+> ⛔ **PHP runtime:** set `linuxFxVersion` by the PHP security row in [dockerfile-generation.md](dockerfile-generation.md) (e.g. `PHP|8.3` when the app's constraints allow 8.3). Branches 8.1 and older no longer receive the PHP2Shell security fixes.
+
 ## Native Module Deploy Strategy
 
 When `prepare-plan.json.deployStrategy` exists with `codeDeployPattern: "startup-install"`, apply these patterns to the App Service Bicep:
@@ -94,7 +96,7 @@ resource appService 'Microsoft.Web/sites@2023-12-01' = {
 - When `deployStrategy` is absent (no native modules), do NOT set `appCommandLine` — let Oryx use its default startup
 - ⛔ **Never prefix startup with `cd /home/site/wwwroot`** — Oryx extracts build output to a temp directory and sets the working directory automatically. Hardcoding `cd /home/site/wwwroot` causes `MODULE_NOT_FOUND` / `Could not import` because the app files aren't there
 
-**Self-review check (L2 Pattern):** If `hasNativeModules == true`, verify Bicep has BOTH `appCommandLine` and `WEBSITES_CONTAINER_START_TIME_LIMIT`. If `prereq-output.json.initCommands[]` has `required: true` entries, verify `appCommandLine` includes them before the app start command. **FLAGGED** if either check fails.
+**Self-review check (L2 Pattern):** If `prepare-plan.json.deployStrategy.codeDeployPattern == "startup-install"`, verify Bicep has BOTH `appCommandLine` and `WEBSITES_CONTAINER_START_TIME_LIMIT`. If `prereq-output.json.initCommands[]` has `required: true` entries, verify `appCommandLine` includes them before the app start command. **FLAGGED** if either check fails.
 
 ## F1/D1 Free Tier — No Managed Identity
 
