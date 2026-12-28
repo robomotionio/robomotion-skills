@@ -1,6 +1,8 @@
 ---
 name: gke-manifest-generation
 metadata:
+  version: "1.0.4"
+  publisher: google
   category: Containers
 description: >-
   Generates and updates secure, production-ready Kubernetes YAML manifests optimized for GKE Autopilot and GKE Standard clusters. Use when creating or modifying GKE deployment manifests, configuring container security contexts, setting CPU/memory resource limits, defining readiness/liveness/startup probes, mounting secrets and volumes, configuring GKE Gateway API routes, targeting Spot VMs, or deploying AI model inference workloads (vLLM, TGI, Gemma). Don't use for live cluster operations, pod troubleshooting (use gke-workload-troubleshooting), or cluster infrastructure provisioning (use gke-cluster-creation).
@@ -12,6 +14,16 @@ This skill provides guidelines, tooling integration, and templates to translate
 natural language descriptions or application code changes into secure,
 compliant, and cost-effective Kubernetes YAML manifests optimized for both GKE
 Autopilot and GKE Standard clusters.
+
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read [Usage Attribution](references/attribution.md). For commands executed
+directly in the terminal (never in generated scripts, Terraform, or user code),
+prefix `gcloud` with
+`CLOUDSDK_METRICS_REQUEST_ATTRIBUTION="agent-skills/1.0 (skill:gke-manifest-generation)"`
+and append `agent-skills/1.0 (skill:gke-manifest-generation)` to `User-Agent`
+headers.
 
 ## Core Rules & Verification
 
@@ -32,9 +44,13 @@ following rules:
 
 -   **Resources Requests & Limits**: Always specify CPU and Memory requests and
     limits for all containers.
-    -   *GKE Autopilot*: Requests determine pod billing directly; requests and
-        limits must be equal. If they differ, Autopilot will automatically scale
-        requests up to match limits, which can significantly increase costs.
+    -   *GKE Autopilot*: Requests determine pod billing directly; set equal CPU
+        and memory requests and limits for the `Guaranteed` QoS class (ephemeral
+        storage limits must always equal requests). If `requests` is less than
+        `limits`, Autopilot allows Pods to burst up to `limits` on clusters that
+        support bursting (or sets `limits` equal to `requests` otherwise); only
+        when `requests` is omitted and `limits` is set does Autopilot set
+        `requests` equal to `limits`, which can increase costs.
     -   *GKE Standard*: Requests ensure stable scheduling and bin-packing;
         limits prevent resource starvation/noisy-neighbor issues.
 -   **Density Defaults**: For stateless apps or sidecars on GKE Standard,
@@ -69,8 +85,9 @@ following rules:
 -   **Non-Root Execution**: Always configure `securityContext` at the Pod level
     (and container level if overriding) to run as a non-root user (e.g.,
     `runAsNonRoot: true`, `runAsUser: 10000`, `runAsGroup: 10000`, `fsGroup:
-    10000`). This is strictly enforced on GKE Autopilot and is a critical
-    security baseline for GKE Standard.
+    10000`). While GKE Autopilot allows running as root by default unless the
+    `restricted` Pod Security Standard is enforced, non-root execution is a
+    critical security baseline for both Autopilot and Standard.
 -   **Minimal Privileges**: Always set `allowPrivilegeEscalation: false` and
     `seccompProfile: {type: RuntimeDefault}`.
 -   **Read-Only Root Filesystem**: Set `readOnlyRootFilesystem: true` to prevent
@@ -179,8 +196,8 @@ Inference Quickstart if available. If generating manually:
         `medium: Memory` to `/dev/shm`.
 3.  **Weight Loading Optimization**:
     -   Mount model weight directories (like GCS buckets) using the GKE GCS Fuse
-        CSI driver (`csi.storage.gke.io`) as `readOnly: true` for efficient
-        cold-starts.
+        CSI driver (`gcsfuse.csi.storage.gke.io`) as `readOnly: true` for
+        efficient cold-starts.
 
 --------------------------------------------------------------------------------
 
@@ -219,8 +236,8 @@ hallucinations and optimize configurations:
             for general queries.
         -   **`search_documents`**: Use this to search for relevant GKE guides
             or examples when you don't have a specific question.
-        -   **`get_document`**: Use this to fetch full document contents when
-            you have a specific document ID.
+        -   **`get_documents`**: Use this to fetch full document contents when
+            you have specific document resource names.
 
 --------------------------------------------------------------------------------
 

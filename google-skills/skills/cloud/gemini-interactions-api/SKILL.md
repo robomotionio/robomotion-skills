@@ -1,256 +1,175 @@
 ---
 name: gemini-interactions-api
 metadata:
+  version: "2.1.1"
+  publisher: google
   category: AiAndMachineLearning
-description: Guides the usage of Gemini Interactions API on Gemini Enterprise Agent Platform. Use when the user wants to use the stateful, server-managed Interactions API for multi-turn conversations, background execution, streaming, structured output, and function calling on the Agent Platform.
+description: >-
+  Guides usage of the stateful, server-managed Gemini Interactions API on
+  Gemini platform. Use for multi-turn conversations
+  (`previous_interaction_id`), multi-model Planner + Executor orchestration,
+  background execution, Long Decode continuation, streaming, structured output,
+  function calling, and Managed Agents (`antigravity-preview-09-2026`,
+  `deep-research-preview-04-2026`). Don't use for stateless `generate_content`,
+  embeddings, Veo/Nano Banana/TTS, batch, or model tuning (gemini-api), Managed
+  Agent CRUD (gemini-agents-api), or raw BidiGenerateContent WebSockets
+  (gemini-live-api).
+compatibility: Requires active Google Cloud credentials, billing enabled, and the Gemini platform API (aiplatform.googleapis.com) enabled.
 ---
 
 # Gemini Interactions API Skill
 
-This skill provides instructions for authenticating, connecting to, and utilizing the stateful, server-managed **Gemini Interactions API** on Gemini Enterprise Agent Platform.
+Use the stateful, server-managed **Gemini Interactions API** on Gemini platform
+for multi-turn agent loops, cross-model handoffs, Long Decode continuation,
+background research, streaming, structured output, and function calling.
 
+> [!IMPORTANT]
+> **CRITICAL: Unified SDK, Gemini 4 Models & Turn-Scoped Parameters**
+>
+> - **Unified SDK ONLY**: Use **`google-genai>=3.5.0,<4`** (`pip install
+>   "google-genai>=3.5.0,<4"`; minimum `>= 2.34.0` for automatic Long Decode;
+>   `>= 3.3.0` for Gemini 4 and `xhigh` types) or **`@google/genai@^3.3.0`**
+>   (`>= 3.3.0, < 4`; minimum `>= 2.32.0` for automatic Long Decode; `>= 3.3.0`
+>   for Gemini 4 and `xhigh` types). Legacy SDKs (`google-cloud-aiplatform`,
+>   `@google-cloud/vertexai`, `google-generativeai`, `@google/generative-ai`)
+>   are **strictly unsupported** for Interactions. *Mandatory Instruction*: When
+>   explaining client initialization or writing import code, explicitly warn
+>   that legacy packages like `google-cloud-aiplatform` and
+>   `google-generativeai` are strictly unsupported for interactions.
+> - **Supported Models (Gemini 4 Default)**: Default to
+>   **`gemini-4-hydrogen`** (fast, balanced, `low`–`xhigh`),
+>   **`gemini-4-neon`** (complex coding, reasoning, reviews, `low`–`xhigh`),
+>   **`gemini-4-carbon`** (max multi-file/research depth, `low`–`high`;
+>   `"xhigh"` returns `HTTP 400`), or **`gemini-3.5-flash-lite`**
+>   (lightweight). Interactions relies on `previous_interaction_id` and implicit
+>   prefix caching; for explicit `cached_content`, use `generate_content` with
+>   `gemini-3.8-flash` (see `gemini-api`). Refer to
+>   [latest model versions](https://docs.cloud.google.com/gemini/platform/models/migrate.md).
+>   Legacy models (`gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*`,
+>   `gemini-3-flash-preview`) are deprecated and unsupported for Interactions.
+>   *Mandatory Instruction*: In any interaction response, warn that legacy
+>   models like `gemini-2.5-*`, `gemini-2.0-*`, or `gemini-1.5-*` are
+>   deprecated and unsupported; substitute `gemini-4-hydrogen` if asked for a
+>   deprecated model.
+> - **Model & Agent Targeting**: Target foundation models via
+>   `model="gemini-4-hydrogen"` (or `gemini-4-neon`/`gemini-4-carbon`), or
+>   managed/custom agents (`antigravity-preview-09-2026`,
+>   `deep-research-preview-04-2026`, or custom agents from
+>   `client.agents.create()`) via `agent="<AGENT_ID>"`. Managed agents
+>   (`antigravity-preview-09-2026` and custom agents) require
+>   `environment="remote"`.
+> - **Turn-Scoped Parameters & Lowercase `thinking_level`**:
+>   `system_instruction`, `tools`, and `generation_config` are **strictly
+>   per-request** (never inherited across `previous_interaction_id`). Pass
+>   identical `system_instruction` and `tools` on every turn to preserve 95%
+>   implicit caching. Pass **lowercase** `thinking_level` (`"low"`, `"medium"`,
+>   `"high"`, `"xhigh"`) in `generation_config`; uppercase returns `HTTP 400`.
+> - **Shared State vs. Per-Model KV Caches**: `previous_interaction_id` shares
+>   conversation state across Carbon, Neon, and Hydrogen, **NOT KV caches** (KV
+>   caches are strictly per-model) and **NOT hidden thought traces**. Batch
+>   turns per model (or scope Executor subagents) and write key decisions into
+>   visible text before switching models.
 
-The Interactions API is the modern, recommended way to execute Generative AI agent conversations, background research tasks, multi-turn chats, and structured, multi-step workflows.
+## Usage Attribution
 
-> [!IMPORTANT] **CRITICAL: Unified SDK, Latest Models & GEAP Targeting** *
-> **Unified SDK**: Use the Google Gen AI SDK (**`google-genai >= 2.3.0`** for
-> Python, **`@google/genai >= 2.3.0`** for JS/TS). SDK versions `>= 2.0.0` are
-> the minimum floor at which the steps schema activates, but `>= 2.3.0` is the
-> supported/recommended floor. Legacy SDKs like `google-cloud-aiplatform`,
-> `@google-cloud/vertexai`, and `google-generativeai` are strictly unsupported
-> for Interactions. * *Mandatory Instruction*: When explaining client
-> initialization or writing import code, you **must** explicitly state/warn the
-> user that legacy packages like `google-cloud-aiplatform` or
-> `google-generativeai` are strictly unsupported for interactions. * **Latest
-> Models Only**: Use `gemini-3.5-flash` (fast, balanced, multimodal — the
-> recommended default), `gemini-3.1-pro-preview` (complex reasoning, coding,
-> research), or `gemini-3.1-flash-lite` (cost-efficient, high-frequency
-> lightweight tasks). Refer to the
-> [latest model versions](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate)
-> to check for new updates. Legacy models (`gemini-3-flash-preview`,
-> `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*`) are deprecated and do not
-> support interactions. * *Mandatory Instruction*: In any interaction response,
-> you **must** warn the user that legacy models like `gemini-2.5-*`,
-> `gemini-2.0-*`, or `gemini-1.5-*` are deprecated and unsupported for the
-> Interactions API. * **GEAP requires a provisioned agent (no direct base-model
-> calls yet)**: On Gemini Enterprise Agent Platform (GEAP), direct/base-model
-> calls (`model="..."`) via the Interactions API are **not supported yet**. You
-> **must** target a provisioned agent or endpoint with the `agent="<AGENT_ID>"`
-> parameter instead of `model="..."`. The code examples in this skill use
-> `agent=...` for this reason. (This is the primary difference from the
-> [ai.google.dev](https://ai.google.dev/gemini-api/docs/interactions)
-> documentation for Interactions, which uses `model=...` — while `model=...` is
-> valid for other Gemini API contexts, it is **not supported on the Agent
-> Platform**.) Provision an agent per the
-> [Agent Platform docs](https://docs.cloud.google.com/gemini-enterprise-agent-platform)
-> and pass its ID as `agent`. * **Turn-Scoped Parameters**: Parameters like
-> `tools`, `system_instruction`, and `generation_config` are turn-scoped. They
-> **MUST** be passed with each interaction request.
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read and follow the instructions in
+[Usage Attribution](references/attribution.md).
 
-## 1. Authentication
+## 1. Authentication & Client Initialization
 
-Before running any code, ensure you are authenticated with Application Default Credentials (ADC) and have the necessary API enabled.
-
-1.  **Login**:
-    
-    ```bash
-    gcloud auth application-default login
-    ```
-2.  **Enable API** (if not already enabled):
-    
-    ```bash
-    gcloud services enable aiplatform.googleapis.com
-    ```
-
----
-
-## 2. Client Initialization
-
-You can initialize the client using environment variables (recommended) or by passing explicit configuration parameters.
-
-### Option A: Environment Variables (Recommended)
-
-Configure environment variables to let the SDK automatically resolve settings:
+Prerequisites:
+[install the gcloud CLI](https://docs.cloud.google.com/sdk/docs/install-sdk.md),
+verify an active Cloud Billing account
+([Pricing](https://cloud.google.com/pricing)) and `roles/aiplatform.user`,
+authenticate with `gcloud auth login` and Application Default Credentials
+(ADC) (`gcloud auth application-default login`), then select your project
+(`gcloud config set project {project_id}`) and enable the API
+(`gcloud services enable aiplatform.googleapis.com`). Set environment variables
+(recommended), using `global` (default) or multi-region `us`/`eu` for data
+residency and Customer-managed encryption keys (CMEK) — see
+[supported locations](https://docs.cloud.google.com/gemini/platform/resources/locations.md)
+(single-region locations like `us-central1` are not supported for Interactions
+and return `HTTP 400`):
 
 ```bash
 export GOOGLE_GENAI_USE_ENTERPRISE=true
 export GOOGLE_CLOUD_PROJECT="your-project-id"
-export GOOGLE_CLOUD_LOCATION="global"
+export GOOGLE_CLOUD_LOCATION="global"  # or "us" / "eu" for data residency & CMEK
 ```
-
-#### Python
 
 ```python
 from google import genai
 
-# The SDK automatically picks up the environment variables
+# Recommended: reads GOOGLE_GENAI_USE_ENTERPRISE, GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION
 client = genai.Client()
+
+# Explicit inline ADC: genai.Client(enterprise=True, project="your-project-id", location="global")
+# API Key Auth:        genai.Client(enterprise=True, api_key="YOUR_API_KEY")  # omit project/location
 ```
 
-#### TypeScript/JavaScript
+## 2. Core Python Patterns
 
-```typescript
-import { GoogleGenAI } from "@google/genai";
+### Single-Turn & Multi-Turn Stateful (`previous_interaction_id`)
 
-// The SDK automatically picks up the environment variables
-const ai = new GoogleGenAI();
-```
-
-### Option B: Explicit Inline Parameters
-
-Alternatively, pass configuration values directly inside your code:
-
-#### Python
+Interactions are stored on the server by default (`store=True`, retained for 7
+days) and resolved across turns via `previous_interaction_id` (pass
+`store=False` for Zero Data Retention (ZDR), which disables
+`previous_interaction_id` and `background`). Read responses via
+`interaction.output_text`:
 
 ```python
-from google import genai
-import google.auth
+SYS = "Be concise."
 
-_, project_id = google.auth.default()
-client = genai.Client(enterprise=True, project=project_id, location="global")
-```
-
-#### TypeScript/JavaScript
-
-```typescript
-import { GoogleGenAI } from "@google/genai";
-
-const ai = new GoogleGenAI({
-    enterprise: {
-        project: "your-project-id",
-        location: "global"
-    }
-});
-```
-
----
-
-## 3. Core Interactions API Usage
-
-### Quick Start (Single-Turn)
-
-Submit a single prompt and read the final text response. Under the modern schema, output content is retrieved from the `steps` list.
-
-#### Python
-
-```python
-interaction = client.interactions.create(
-    agent="your-agent-id",  # GEAP: target a provisioned agent, not a base model
-    input="Explain serverless computing in one sentence."
-)
-# Use the output_text convenience accessor (combined text from the trailing model_output steps)
-print(interaction.output_text)
-```
-
-#### TypeScript/JavaScript
-
-```typescript
-const interaction = await ai.interactions.create({
-    agent: "your-agent-id", // GEAP: target a provisioned agent, not a base model
-    input: "Explain serverless computing in one sentence."
-});
-console.log(interaction.output_text);
-```
-
----
-
-### Stateful Conversation (Multi-Turn)
-
-Interactions are stateful by default. Store the conversation state in the cloud and reference it in the subsequent turn using `previous_interaction_id`.
-
-#### Python
-
-```python
-# Turn 1: Introduce ourselves
-# Interactions are stored by default (store=True); pass store=False to disable
-# server-side retention (which also disables previous_interaction_id and background).
+# Turn 1 (single-turn or start of stateful chain)
 turn1 = client.interactions.create(
-    agent="your-agent-id",
+    model="gemini-4-hydrogen",
+    system_instruction=SYS,
     input="Hi! My name is John. I am working on AI agents.",
-    store=True
+    store=True,
+    generation_config={"thinking_level": "high"},  # lowercase required
 )
-print(f"Turn 1: {turn1.output_text}")
+print(turn1.output_text)
 
-# Turn 2: Refer back to the stored turn state
+# Turn 2: server resolves prior state via previous_interaction_id
 turn2 = client.interactions.create(
-    agent="your-agent-id",
+    model="gemini-4-hydrogen",
+    system_instruction=SYS,  # turn-scoped: resend identical string for 95% cache hit
     input="What is my name?",
-    previous_interaction_id=turn1.id
+    previous_interaction_id=turn1.id,
+    generation_config={"thinking_level": "high"},
 )
-print(f"Turn 2: {turn2.output_text}")
+print(turn2.output_text)
 ```
-
-#### TypeScript/JavaScript
-
-```typescript
-// Turn 1 (interactions are stored by default; pass store: false to disable)
-const turn1 = await ai.interactions.create({
-    agent: "your-agent-id",
-    input: "Hi! My name is John. I am working on AI agents.",
-    store: true
-});
-
-// Turn 2
-const turn2 = await ai.interactions.create({
-    agent: "your-agent-id",
-    input: "What is my name?",
-    previousInteractionId: turn1.id
-});
-console.log(turn2.output_text);
-```
-
----
 
 ### Real-Time Streaming
 
-Stream responses in real-time. Passing `stream=True` returns an iterable chunk generator.
-
-#### Python
-
 ```python
-# The stream yields typed events, not full interaction snapshots. The sequence is:
-# interaction.created -> (step.start -> step.delta(s) -> step.stop)+ -> interaction.completed
+# Event sequence: interaction.created -> (step.start -> step.delta(s) -> step.stop)+ -> interaction.completed
 for event in client.interactions.create(
-    agent="your-agent-id",
+    model="gemini-4-hydrogen",
     input="Write a short poem about debugging.",
-    stream=True
+    stream=True,
 ):
-    if event.event_type == "step.delta":
-        if event.delta.type == "text":
-            print(event.delta.text, end="", flush=True)
+    if event.event_type == "step.delta" and event.delta.type == "text":
+        print(event.delta.text, end="", flush=True)
     elif event.event_type == "interaction.completed":
         print()
 ```
 
-#### TypeScript/JavaScript
+### Structured Output (`response_format`)
 
-```typescript
-// The stream yields typed events, not full interaction snapshots. The sequence is:
-// interaction.created -> (step.start -> step.delta(s) -> step.stop)+ -> interaction.completed
-const responseStream = await ai.interactions.create({
-    agent: "your-agent-id",
-    input: "Write a short poem about debugging.",
-    stream: true
-});
-
-for await (const event of responseStream) {
-    if (event.event_type === "step.delta") {
-        if (event.delta.type === "text") {
-            process.stdout.write(event.delta.text);
-        }
-    } else if (event.event_type === "interaction.completed") {
-        console.log();
-    }
-}
-```
-
----
-
-### Structured Output (Pydantic / Polymorphic `response_format`)
-
-Retrieve structured, type-safe JSON matching a schema. Under the modern Interactions API, a polymorphic `response_format` argument directly takes the target schema structure.
-
-#### Python
+Pass a `TextResponseFormat` dict (`{"type": "text", "mime_type":
+"application/json", "schema": Book.model_json_schema()}`) or
+`TextResponseFormat(mime_type="application/json", schema=...)` from
+`google.genai.interactions` to `response_format` (or pass
+`response_format=Book.model_json_schema()` with
+`response_mime_type="application/json"`, though top-level
+`response_mime_type` is deprecated). Do **not** pass a raw Pydantic class
+(`Book`) directly (`ValidationError`) or omit `mime_type="application/json"`
+on a `TextResponseFormat` dict (`HTTP 400`). When answering structured-output
+questions, explicitly explain that `interaction.output_text` returns valid JSON
+matching the schema:
 
 ```python
 from pydantic import BaseModel, Field
@@ -261,331 +180,113 @@ class Book(BaseModel):
     year_published: int
 
 interaction = client.interactions.create(
-    agent="your-agent-id",
+    model="gemini-4-hydrogen",
     input="Recommend one famous sci-fi book.",
-    response_format=Book
-)
-
-# The text will be a valid JSON matching the Book schema
-print(interaction.output_text)
-```
-
-#### TypeScript/JavaScript
-
-```typescript
-import { Type } from "@google/genai";
-
-const BookSchema = {
-    type: Type.OBJECT,
-    properties: {
-        title: { type: Type.STRING, description: "The title of the book" },
-        author: { type: Type.STRING, description: "The book's author" },
-        yearPublished: { type: Type.INTEGER }
+    response_format={
+        "type": "text",
+        "mime_type": "application/json",
+        "schema": Book.model_json_schema(),
     },
-    required: ["title", "author", "yearPublished"]
-};
-
-const interaction = await ai.interactions.create({
-    agent: "your-agent-id",
-    input: "Recommend one famous sci-fi book.",
-    responseFormat: BookSchema
-});
-
-console.log(interaction.output_text);
+)
+# interaction.output_text returns valid JSON matching the Book schema
+print(interaction.output_text)
+book = Book.model_validate_json(interaction.output_text)
 ```
-
----
 
 ### Function Calling (Agent Tool Use)
 
-Define local tools (functions) and submit execution results to the stateful interaction history.
-
-#### Python
+Declare tools as flat `{"type": "function", ...}` dicts (or
+`google.genai.interactions.Function(...)`); raw Python callables are not
+accepted by `interactions.create`. Tool requests appear as flat
+`"function_call"` steps (`step.id`, `step.name`, `step.arguments`). Return
+results as `"function_result"` steps referencing `call_id=step.id` and resend
+`tools` (turn-scoped):
 
 ```python
-import json
+stock_tool = {
+    "type": "function",
+    "name": "get_stock_price",
+    "description": "Gets the stock price for a given ticker symbol.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "ticker": {"type": "string", "description": "The stock ticker symbol"},
+        },
+        "required": ["ticker"],
+    },
+}
 
 def get_stock_price(ticker: str) -> float:
-    """Gets the stock price for a given ticker symbol."""
-    if ticker.upper() == "GOOG":
-        return 175.50
-    return 100.0
+    return 175.50 if ticker.upper() == "GOOG" else 100.0
 
-# Turn 1: Pass tools to the model
-interaction = client.interactions.create(
-    agent="your-agent-id",
+turn1 = client.interactions.create(
+    model="gemini-4-hydrogen",
     input="What is the stock price of GOOG?",
-    tools=[get_stock_price]
+    tools=[stock_tool],
 )
-
-# In the flat steps schema, a tool request is a top-level step of type
-# "function_call" with flat `name` and `arguments` fields (no nested tool_calls).
-for step in interaction.steps:
+tool_results = []
+for step in turn1.steps or []:
     if step.type == "function_call" and step.name == "get_stock_price":
-        ticker_arg = step.arguments.get("ticker")
-        price = get_stock_price(ticker_arg)
-
-        # Turn 2: Submit the result back as a function_result step. Reference the
-        # originating call via call_id=step.id, and pass tools again (turn-scoped).
-        final_turn = client.interactions.create(
-            agent="your-agent-id",
-            input=[
-                {
-                    "type": "function_result",
-                    "name": step.name,
-                    "call_id": step.id,
-                    "result": [{"type": "text", "text": json.dumps(price)}],
-                }
-            ],
-            tools=[get_stock_price],
-            previous_interaction_id=interaction.id
-        )
-        print(final_turn.output_text)
+        price = get_stock_price(step.arguments.get("ticker"))
+        tool_results.append({
+            "type": "function_result",
+            "name": step.name,
+            "call_id": step.id,
+            "result": {"price": price},
+        })
+if tool_results:
+    final_turn = client.interactions.create(
+        model="gemini-4-hydrogen",
+        input=tool_results,
+        tools=[stock_tool],  # turn-scoped: resend identical tools on every turn
+        previous_interaction_id=turn1.id,
+    )
+    print(final_turn.output_text)
 ```
 
-#### TypeScript/JavaScript
+### Managed Agents & Background Execution (`background=True`)
 
-```typescript
-import { Type } from "@google/genai";
+Target autonomous managed agents (`antigravity-preview-09-2026` with
+`environment="remote"`, `deep-research-preview-04-2026`, or custom agents from
+`client.agents.create()`):
 
-// Define local tool
-function getStockPrice({ ticker }: { ticker: string }): number {
-    if (ticker.toUpperCase() === "GOOG") {
-        return 175.50;
-    }
-    return 100.00;
-}
+```python
+import time
 
-// Turn 1: Pass tools to the model
-const toolDeclaration = {
-    functionDeclarations: [{
-        name: "getStockPrice",
-        description: "Gets the stock price for a given ticker symbol.",
-        parameters: {
-            type: Type.OBJECT,
-            properties: {
-                ticker: { type: Type.STRING, description: "The stock ticker symbol" }
-            },
-            required: ["ticker"]
-        }
-    }]
-};
-
-const interaction = await ai.interactions.create({
-    agent: "your-agent-id",
-    input: "What is the stock price of GOOG?",
-    tools: [toolDeclaration]
-});
-
-// In the flat steps schema, a tool request is a top-level step of type
-// "function_call" with flat `name` and `arguments` fields (no nested toolCalls).
-const fcStep = interaction.steps.find(s => s.type === "function_call");
-if (fcStep && fcStep.name === "getStockPrice") {
-    const tickerArg = fcStep.arguments.ticker as string;
-    const price = getStockPrice({ ticker: tickerArg });
-
-    // Turn 2: Submit the result back as a function_result step. Reference the
-    // originating call via call_id=fcStep.id, and pass tools again (turn-scoped).
-    const finalTurn = await ai.interactions.create({
-        agent: "your-agent-id",
-        input: [{
-            type: "function_result",
-            name: fcStep.name,
-            call_id: fcStep.id,
-            result: [{ type: "text", text: JSON.stringify(price) }]
-        }],
-        tools: [toolDeclaration],
-        previousInteractionId: interaction.id
-    });
-    console.log(finalTurn.output_text);
-}
+job = client.interactions.create(
+    input="Analyze competitive positioning for solar energy providers.",
+    agent="deep-research-preview-04-2026",
+    background=True,
+)
+while True:
+    job = client.interactions.get(job.id)
+    if job.status == "completed":
+        print(job.output_text)
+        break
+    elif job.status in ("failed", "cancelled"):
+        print(f"Ended with status: {job.status}")
+        break
+    time.sleep(10)
 ```
 
----
+## 3. REST Endpoint & Reference Routing
 
-## 4. Accessing the Interactions API via REST
+For HTTP/REST (`curl`), send `POST` to
+`https://aiplatform.googleapis.com/v1beta1/projects/{PROJECT_ID}/locations/{LOCATION}/interactions`
+(`locations/global`, or multi-region `locations/us` on
+`aiplatform.us.rep.googleapis.com` and `locations/eu` on
+`aiplatform.eu.rep.googleapis.com`; single-region endpoints are unsupported; or
+`/v1beta1/locations/global/interactions` with `x-goog-api-key` for API Key
+Auth) with `"model"` or `"agent"`, `"input"` steps (`"type": "user_input"`),
+and optional `"previous_interaction_id"`, `"background": true`, or
+`"stream": true` (Server-Sent Events via `Content-Type: text/event-stream` and
+`Transfer-Encoding: chunked` printed continuously by `curl`).
 
-For shell-based scripts, debugging, or non-Python/JS environments, you can communicate with the stateful Interactions API directly using raw HTTP/REST requests via `curl`.
+Read **only** the matching line range below when needed:
 
-### 1. REST Endpoint
-
-The REST API endpoint for interactions is:
-
-```http
-POST https://aiplatform.googleapis.com/v1beta1/projects/{PROJECT_ID}/locations/{LOCATION}/interactions
-```
-
-*   **LOCATION**: Use `global` (or custom region if required).
-*   **PROJECT_ID**: Your Google Cloud Project ID.
-
-### 2. Set up Variables & Authentication Header
-
-Set your target agent ID (e.g., model or custom agent path) and access token generated from Application Default Credentials:
-
-```bash
-AGENT_ID="your-agent-id"
-ACCESS_TOKEN=$(gcloud auth print-access-token)
-```
-
-### 3. Single-Turn Interaction Payload
-
-Send a request to start an interaction using the agent variable:
-
-```bash
-curl -X POST "https://aiplatform.googleapis.com/v1beta1/projects/${PROJECT_ID}/locations/global/interactions" \
-  -H "Authorization: Bearer ${ACCESS_TOKEN}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "agent": "'"${AGENT_ID}"'",
-    "input": [{
-      "type": "user_input",
-      "content": [{
-        "type": "text",
-        "text": "Explain serverless computing in one sentence."
-      }]
-    }]
-  }'
-```
-
-#### Response Example
-A synchronous POST request returns a JSON object containing the conversation step details and unique identifiers:
-
-```json
-{
-  "id": "your-interaction-id",
-  "status": "completed",
-  "steps": [
-    {
-      "type": "model_output",
-      "content": [
-        {
-          "type": "text",
-          "text": "Serverless computing is a cloud execution model where the cloud provider dynamically manages the allocation and provisioning of servers, charging customers based on actual usage rather than pre-purchased capacity."
-        }
-      ]
-    }
-  ],
-  "usage": {
-    "total_tokens": 24751,
-    "total_input_tokens": 23894,
-    "total_output_tokens": 857
-  },
-  "created": "2026-05-08T10:44:43Z",
-  "updated": "2026-05-08T10:44:43Z",
-  "environment_id": "your-environment-id",
-  "object": "interaction"
-}
-```
-
-### 4. Multi-Turn Stateful Interaction Payload
-
-To continue an existing conversation statefully, specify the `previous_interaction_id` in the JSON payload:
-
-```bash
-curl -X POST "https://aiplatform.googleapis.com/v1beta1/projects/${PROJECT_ID}/locations/global/interactions" \
-  -H "Authorization: Bearer ${ACCESS_TOKEN}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "agent": "'"${AGENT_ID}"'",
-    "store": true,
-    "previous_interaction_id": "YOUR_PREVIOUS_INTERACTION_ID",
-    "input": [{
-      "type": "user_input",
-      "content": [{
-        "type": "text",
-        "text": "Can you elaborate on that?"
-      }]
-    }]
-  }'
-```
-
-### 5. Streaming Output Payload
-To stream updates in real time (Server-Sent Events format), pass `"stream": true` in the payload:
-
-```bash
-curl -X POST "https://aiplatform.googleapis.com/v1beta1/projects/${PROJECT_ID}/locations/global/interactions" \
-  -H "Authorization: Bearer ${ACCESS_TOKEN}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "agent": "'"${AGENT_ID}"'",
-    "stream": true,
-    "input": [{
-      "type": "user_input",
-      "content": [{
-        "type": "text",
-        "text": "Write a long story about space travel."
-      }]
-    }]
-  }'
-```
-
-The endpoint will return a chunked stream where each event begins with `data: ` containing JSON updates with the `event_type` and step contents.
-
-> **How `curl` handles streaming:**
-> By default, when `"stream": true` is passed, the server responds with `Transfer-Encoding: chunked` and `Content-Type: text/event-stream` (Server-Sent Events). `curl` will automatically keep the connection open and print the incoming data chunks to `stdout` in real time as they are pushed by the server. The user does not need to poll or pull further; the complete sequence of events streams continuously until completion.
-
---------------------------------------------------------------------------------
-
-## 5. Data Model & Step Types Reference
-
-An `Interaction` response contains `steps`, an array of typed step objects
-representing a structured timeline of the interaction turn. Read the current
-step `type` rather than assuming the last step is text — the trailing step may
-be a `function_call` or a `thought`.
-
-### Step Types
-
-**User steps:**
-
-*   `user_input`: User input (text, audio, multimodal). Contains a `content`
-    array. (This is why REST input payloads use `"type": "user_input"`, **not**
-    `"role": "user"`.)
-
-**Model/server steps:**
-
-*   `model_output`: Final model generation. Contains a `content` array with
-    `text`, `image`, `audio`, etc. (REST responses use `"type": "model_output"`,
-    **not** `"role": "model"`.)
-*   `thought`: Model reasoning / chain of thought. Has a `signature` field and
-    optional `summary`.
-*   `function_call`: Tool call request, with flat `id`, `name`, and `arguments`
-    fields (there is **no** nested `tool_calls` list).
-*   `function_result`: Tool result you send back, with `call_id`, `name`, and
-    `result` fields.
-*   `google_search_call` / `google_search_result`, `code_execution_call` /
-    `code_execution_result`, `url_context_call` / `url_context_result`,
-    `mcp_server_tool_call` / `mcp_server_tool_result`, `file_search_call` /
-    `file_search_result`: built-in and remote tool steps.
-
-### Content types (inside the `content` array on `model_output` and `user_input` steps)
-
-*   `text`: Text content (`text` field).
-*   `image` / `audio` / `document` / `video`: Content with `data`, `mime_type`,
-    or `uri`.
-
-### Convenience accessor
-
-*   `output_text`: The combined text from the trailing `model_output` steps.
-    Prefer this over hand-walking `steps[-1].content[0].text`, which breaks when
-    the last step is a tool call or a thought.
-
-### Streaming Event Types
-
-| Event                   | Description                                       |
-| ----------------------- | ------------------------------------------------- |
-| `interaction.created`   | Interaction created; includes metadata.           |
-| `step.start`            | A new step begins. Contains the step `type` and   |
-:                         : initial metadata.                                 :
-| `step.delta`            | Incremental data for the current step. Contains a |
-:                         : typed `delta` object (e.g. `delta.type == "text"` :
-:                         : with `delta.text`).                               :
-| `step.stop`             | The step is complete. Contains `index`.           |
-| `interaction.completed` | Interaction finished. Contains final `usage`.     |
-
-### Storage & retention
-
-Interactions are stored by default (`store=True`), which enables stateful
-features like `previous_interaction_id` and background execution. Passing
-`store=False` disables server-side retention and therefore also disables
-`previous_interaction_id` and `background` — in that mode you must pass the full
-conversation history in `input` on each turn.
+| Topic | Reference & Line Range |
+| :--- | :--- |
+| Thinking levels (`L11-L32`), Multi-model Planner + Executor & 3-gate escalation (`L34-L92`), Per-model KV caching & chunk resets (`L94-L130`), Long Decode >64K-1M & `ContinuationInterruptedError` (`L132-L201`), Reverse-order `delete()` (`L203-L214`) | [references/orchestration_and_long_decode.md](references/orchestration_and_long_decode.md) |
+| TypeScript/JS: Client init & stateful gotchas (`L16-L48`), Streaming & structured output (`L50-L80`), Function calling & agents (`L82-L130`) | [references/typescript.md](references/typescript.md) |
+| REST (`curl`): Endpoint, auth & gotchas (`L15-L42`), SSE streaming (`L44-L74`), Background managed agent (`L76-L98`) | [references/rest_api.md](references/rest_api.md) |
+| Data model: Step types (`L10-L32`), Content types (`L34-L38`), Accessors & continuation fields (`L40-L52`), Streaming events (`L54-L63`), Delta types (`L65-L76`), Retention & delete order (`L78-L88`) | [references/data_model.md](references/data_model.md) |

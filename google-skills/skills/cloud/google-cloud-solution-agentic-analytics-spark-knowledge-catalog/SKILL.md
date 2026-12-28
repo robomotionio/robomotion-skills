@@ -1,17 +1,19 @@
 ---
 name: google-cloud-solution-agentic-analytics-spark-knowledge-catalog
 metadata:
+  version: "1.0.4"
+  publisher: google
   category: MultiProductSolutions
 description: >-
-  Discovers requirements and generates guidance to design and deploy a governed,
-  secure agentic-analytics solution for data that's distributed across Google
-  Cloud, other cloud providers, or on-premises. Data that's outside Google Cloud
-  (such as data from Databricks, Snowflake, Salesforce, SAP, or Oracle systems)
-  is accessed through federation mechanisms such as Apache Iceberg, other
-  "zero-copy ETL" methods, or remote query push-down. Use this skill when
-  designing an architecture for efficient analytics across large volumes of
-  structured and unstructured data that's located in multiple systems and
-  environments, including other cloud providers and on-premises.
+  Discovers requirements and designs an end-to-end governed agentic analytics
+  solution using Knowledge Catalog and Managed Service for Apache Spark
+  (Lightning Engine). Use when designing data science and analytics workflows
+  across structured and unstructured distributed data (including in S3, Azure
+  Blob, AlloyDB, and Iceberg), establishing metadata governance with Knowledge
+  Catalog aspect types, or grounding agentic IDEs (VS Code, Antigravity) by
+  using the Google Cloud Data Agent Kit. Don't use for provisioning borderless
+  data lakehouse infrastructure (use
+  google-cloud-solution-agentic-ai-borderless-data-lakehouse instead).
 ---
 
 # Agentic analytics across cloud providers and data types
@@ -20,6 +22,12 @@ This skill provides a workflow to design and implement a governed, secure
 pipeline for agentic analytics solution across structured and unstructured data
 that's distributed across Google Cloud, on-premises systems, and other cloud
 providers.
+
+## Attribution
+
+**MUST READ**: Before executing any `gcloud`, REST API, or MCP command, you
+MUST read and follow the instructions in
+[Usage Attribution](references/attribution.md).
 
 ## Overview of the workflow
 
@@ -156,7 +164,7 @@ the latest and official Google Cloud guidance, ground the generated content by
 using the following resources:
 *   Google Developer Knowledge MCP server
     *   Instructions to connect to the MCP Server:
-        https://developers.google.com/knowledge/mcp.md.txt
+        https://developers.google.com/knowledge/mcp.md
     *   Server: https://developerknowledge.googleapis.com/mcp
         *   Tools:
             *   `developerknowledge:search_documents`
@@ -167,7 +175,7 @@ using the following resources:
     *   Reference architecture for agentic cross-cloud analytics workflows
         across multi-cloud data lakes, structured data warehouses, and
         unstructured data stores:
-        https://docs.cloud.google.com/architecture/agentic-ai-cross-cloud-analytics.md.txt
+        https://docs.cloud.google.com/architecture/agentic-ai-cross-cloud-analytics.md
     *   Decision-making guides for the products and topics that are relevant to
         the workload:
         https://github.com/google/skills/blob/main/skills/cloud/google-cloud-solution-architecture/references/decision-making-guides.md
@@ -265,10 +273,10 @@ using the following resources:
             BigQuery, apply rigid metadata tags (Knowledge Catalog Aspects) to
             differentiate valid data from noise, and use the Gemini CLI to
             locally test if the LLM strictly follows your governance rules.
-        -   https://docs.cloud.google.com/dataplex/docs/establish-foundational-data-context.md.txt:
+        -   https://docs.cloud.google.com/dataplex/docs/establish-foundational-data-context.md:
             A tutorial that shows how to establish data context in Knowledge
             Catalog.
-        -   https://docs.cloud.google.com/dataplex/docs/ingest-custom-sources.md.txt:
+        -   https://docs.cloud.google.com/dataplex/docs/ingest-custom-sources.md:
             A guide that explains how to bring information about your unique,
             custom data sources into Knowledge Catalog.
 2.  Present the generated deployment guidance to the user and ask whether the
@@ -306,13 +314,13 @@ using the following resources:
 
 ## Supporting resources
 
-*   https://docs.cloud.google.com/data-cloud-extension/antigravity/transform-data.md.txt:
+*   https://docs.cloud.google.com/data-cloud-extension/antigravity/transform-data.md:
     Guide to how the Data Agent Kit extension lets you use notebooks for data
     transformation and analysis.
-*   https://docs.cloud.google.com/dataplex/docs/use-cases.md.txt: Use cases for
+*   https://docs.cloud.google.com/dataplex/docs/use-cases.md: Use cases for
     Knowledge Catalog.
-*   https://docs.cloud.google.com/managed-spark/docs/guides/lightning-engine.md.txt:
+*   https://docs.cloud.google.com/managed-spark/docs/guides/lightning-engine-serverless.md:
     Guide to accelerating Apache Spark workloads by using Lightning Engine.
-*   https://docs.cloud.google.com/bigquery/docs/use-knowledge-catalog.md.txt:
+*   https://docs.cloud.google.com/bigquery/docs/use-knowledge-catalog.md:
     Guide to use Knowledge Catalog as a governance and agentic layer for
     BigQuery.
