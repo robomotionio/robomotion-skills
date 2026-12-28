@@ -237,7 +237,7 @@ upstreams:
 - group: engineering-skills
   repo: https://github.com/addyosmani/agent-skills
   track: main
-  commit: c45732d2093992b76691e6772f7888e2321c5173
+  commit: 6ac63385a3395e2c59a42eb8f0c26cab8f2d9cb5
   subdir: ''
   mode: mirror
   license: MIT
