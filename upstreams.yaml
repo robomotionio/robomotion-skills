@@ -375,7 +375,7 @@ upstreams:
 - group: impeccable
   repo: https://github.com/pbakaus/impeccable
   track: main
-  commit: cb56ed6c19a07329a9fa0cd4e657bee040156593
+  commit: 8f08a905cb8757d13221f3bc7d7aacdf42365f73
   subdir: plugin
   mode: mirror
   license: Apache-2.0
