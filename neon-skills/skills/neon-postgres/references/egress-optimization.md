@@ -1,27 +1,3 @@
----
-name: neon-postgres-egress-optimizer
-description: >-
-  Diagnose and fix excessive Postgres egress (network data transfer) in a codebase.
-  Use when a user mentions high database bills, unexpected data transfer costs,
-  network transfer charges, egress spikes, "why is my Neon bill so high",
-  "database costs jumped", SELECT * optimization, query overfetching,
-  reduce Neon costs, optimize database usage, or wants to reduce data sent
-  from their database to their application. Also use when reviewing query
-  patterns for cost efficiency, even if the user doesn't explicitly mention
-  egress or data transfer.
-metadata:
-  parent: neon
-  source: https://github.com/neondatabase/agent-skills/tree/main/skills/neon-postgres-egress-optimizer
----
-
-**FIRST**: Use the parent `neon` skill for a Neon overview, getting started with Neon, Neon development best practices, and more.
-
-If the `neon` skill is not installed, fetch it from https://neon.com/docs/ai/skills/neon/SKILL.md or install it with:
-
-```bash
-neon skills -s neon -y
-```
-
 # Postgres Egress Optimizer
 
 Guide the user through diagnosing and fixing application-side query patterns that cause excessive data transfer (egress) from their Postgres database. Most high egress bills come from the application fetching more data than it uses.
@@ -44,13 +20,13 @@ If this errors, the extension needs to be created:
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 ```
 
-On Neon the extension is available by default, but it may still need this CREATE EXTENSION step.
+On Neon the extension is available by default, but it may still need this CREATE EXTENSION step. Ask before creating it because installing an extension modifies the database.
 
 ### Handle empty stats
 
 Stats are cleared when a Neon compute scales to zero and restarts. If the stats are empty or the compute recently woke up:
 
-1. Reset the stats to start a clean measurement window: `SELECT pg_stat_statements_reset();`
+1. Ask before resetting the stats, then start a clean measurement window with `SELECT pg_stat_statements_reset();`
 2. Let the application run under representative traffic for at least an hour.
 3. Return and run the diagnostic queries below.
 
@@ -171,7 +147,7 @@ When adding pagination, check whether the consuming client already supports pagi
 
 Look for queries with extremely high call counts relative to other queries. Common examples: configuration tables, category lists, feature flags, user role definitions.
 
-**Fix:** Add a caching layer between the application and the database so it avoids hitting the database on every request.
+**Fix:** Add a caching layer between the application and the database so it avoids hitting the database on every request. Reuse a cache the app already has. Otherwise, a serverless Redis such as [Upstash Redis](https://upstash.com/docs/redis) works from serverless and edge runtimes without connection management.
 
 ### Application-side aggregation
 
@@ -223,11 +199,11 @@ After applying fixes:
 
 1. **Run existing tests** to confirm nothing broke.
 2. **Check the responses** — make sure the API still returns the same data shape. Column selection and pagination changes can break clients that depend on specific fields or full result sets.
-3. **Measure the improvement** — if pg_stat_statements data is available, reset it (`SELECT pg_stat_statements_reset();`), let traffic run, then re-run the diagnostic queries to compare before and after.
+3. **Measure the improvement** — if pg_stat_statements data is available, ask before resetting it (`SELECT pg_stat_statements_reset();`), let traffic run, then re-run the diagnostic queries to compare before and after.
 
 ## Neon Infrastructure as Code (`neon.ts`)
 
-The fixes above cut **egress** (data transferred out of Postgres). The other big non-prod cost lever is **compute**, and you can codify it durably in `neon.ts` — Neon's infrastructure-as-code file (see the `neon` skill for the full reference) — so dev, preview, and CI branches stay cheap by default instead of relying on per-branch flags:
+To limit compute costs separately from egress, set a compute range and idle timeout in `neon.ts` for new throwaway branches:
 
 ```bash
 npm i @neon/config
@@ -239,12 +215,12 @@ import { defineConfig } from "@neon/config/v1";
 
 export default defineConfig({
   branch: (branch) => {
-    if (branch.exists || branch.isDefault) return {}; // don't touch prod
+    if (branch.exists || !/^(dev-|preview\/|ci-)/.test(branch.name)) return {};
     return {
       ttl: "7d", // ephemeral branches auto-expire instead of accruing storage
       postgres: {
         computeSettings: {
-          autoscalingLimitMinCu: 0.25, // scale to zero when idle
+          autoscalingLimitMinCu: 0.25,
           autoscalingLimitMaxCu: 1, // cap autoscaling on throwaway branches
           suspendTimeout: "5m",
         },
@@ -254,11 +230,7 @@ export default defineConfig({
 });
 ```
 
-```bash
-neon config apply   # apply to the current branch (neon deploy is an alias)
-```
-
-This is complementary, not a substitute: query-pattern fixes are what actually reduce egress charges, while these settings keep non-production compute and storage from quietly inflating the same bill. Because `neon checkout` applies the policy when it creates a branch, new dev/preview branches inherit the cheap profile automatically.
+`neon checkout` applies this policy only when creating a matching branch. Choose prefixes reserved for branches that can expire.
 
 ## Further Reading
 
